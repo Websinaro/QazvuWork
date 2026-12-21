@@ -1,1 +1,1 @@
-static const String appName = "QazvuWork"
+const String appName = "QazvuWork";
