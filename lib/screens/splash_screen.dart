@@ -86,7 +86,10 @@ class _SplashScreenState extends State<SplashScreen>
         child: SafeArea(
           child: Column(
             children: [
-              const Spacer(flex: 3),
+              // Reserved space for the future logo. Put your logo widget in
+              // [_LogoSlot.child] (e.g. Image.asset('assets/images/logo.png')).
+              const _LogoSlot(),
+              const Spacer(flex: 1),
               FadeTransition(
                 opacity: _textFade,
                 child: Column(
@@ -127,9 +130,18 @@ class _SplashScreenState extends State<SplashScreen>
                   ],
                 ),
               ),
-              const Spacer(flex: 2),
+              const Spacer(flex: 1),
               _buildHeroArea(size.width),
-              SizedBox(height: size.height * 0.15),
+              Expanded(
+                flex: 2,
+                child: Align(
+                  alignment: const Alignment(0, 0.35),
+                  child: FadeTransition(
+                    opacity: _iconsFade,
+                    child: const _FeatureChips(),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -140,7 +152,7 @@ class _SplashScreenState extends State<SplashScreen>
   Widget _buildHeroArea(double width) {
     final houseWidth = width * 0.92;
     final houseHeight = houseWidth * 0.75; // image is 4:3
-    const iconZone = 96.0;
+    const iconZone = 60.0;
 
     return SizedBox(
       width: width,
@@ -168,20 +180,21 @@ class _SplashScreenState extends State<SplashScreen>
               ),
             ),
           ),
+          // Icons hover around the house (positions relative to the hero box).
           _FloatingIcon(
             introOpacity: _iconsFade,
             controller: _floatController,
             phase: 0.0,
-            left: width * 0.20,
-            top: 22,
+            left: width * 0.05,
+            top: 70,
             child: const _PlumbingTapIcon(),
           ),
           _FloatingIcon(
             introOpacity: _iconsFade,
             controller: _floatController,
             phase: 0.2,
-            left: width * 0.5 - 26,
-            top: 0,
+            left: width * 0.40,
+            top: 4,
             child: const Icon(
               Icons.bolt_rounded,
               size: 30,
@@ -192,8 +205,8 @@ class _SplashScreenState extends State<SplashScreen>
             introOpacity: _iconsFade,
             controller: _floatController,
             phase: 0.4,
-            right: width * 0.20,
-            top: 22,
+            right: width * 0.10,
+            top: 40,
             child: const Icon(
               Icons.format_paint_rounded,
               size: 28,
@@ -204,8 +217,8 @@ class _SplashScreenState extends State<SplashScreen>
             introOpacity: _iconsFade,
             controller: _floatController,
             phase: 0.6,
-            right: width * 0.08,
-            top: 70,
+            right: width * 0.02,
+            top: 128,
             child: const Icon(
               Icons.ac_unit_rounded,
               size: 28,
@@ -305,6 +318,102 @@ class _PlumbingTapIcon extends StatelessWidget {
               Icons.water_drop_rounded,
               size: 14,
               color: Color(0xFF4DA3FF),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Empty, reserved area at the top of the splash for a future logo.
+class _LogoSlot extends StatelessWidget {
+  const _LogoSlot({this.child});
+
+  /// Drop your logo widget here later.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 104,
+      child: Center(child: child),
+    );
+  }
+}
+
+/// Three small glassy highlights that fill the space below the house.
+class _FeatureChips extends StatelessWidget {
+  const _FeatureChips();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          Expanded(
+            child: _FeatureChip(
+              icon: Icons.verified_rounded,
+              label: 'Verified\nPros',
+            ),
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: _FeatureChip(
+              icon: Icons.bolt_rounded,
+              label: 'Fast\nBooking',
+            ),
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: _FeatureChip(
+              icon: Icons.support_agent_rounded,
+              label: '24/7\nSupport',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeatureChip extends StatelessWidget {
+  const _FeatureChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withAlpha(190),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white, width: 1.2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1A1677F2),
+            blurRadius: 14,
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 22, color: const Color(0xFF1677F2)),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF1E2A5A),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.2,
+              ),
             ),
           ),
         ],
