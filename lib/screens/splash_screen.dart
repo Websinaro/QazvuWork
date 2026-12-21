@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../config/config.dart';
 import '../theme/background_linear_gradient.dart';
+import '../services/auth_service.dart';
 import 'home_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -78,6 +79,9 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _startUp() async {
     // Keep the splash visible for at least this long.
     final minSplash = Future<void>.delayed(const Duration(milliseconds: 2500));
+
+    // Restore a saved login (never throws).
+    await AuthService.restoreSession();
 
     try {
       var permission = await Geolocator.checkPermission();
