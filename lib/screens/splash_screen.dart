@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../config/config.dart';
 import '../theme/background_linear_gradient.dart';
@@ -11,23 +13,26 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
+  static const _navy = Color(0xFF0B1230);
+  static const _blue = Color(0xFF1677F2);
+  static const _tagline = Color(0xFF1E2A5A);
+
   late final AnimationController _introController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1500),
   );
 
+  // Slow, gentle floating loop (full cycle ~ 10s).
   late final AnimationController _floatController = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 2),
+    duration: const Duration(seconds: 5),
   );
 
-  // 0.0 -> 0.4: text fades in
   late final Animation<double> _textFade = CurvedAnimation(
     parent: _introController,
     curve: const Interval(0.0, 0.4, curve: Curves.easeOut),
   );
 
-  // 0.25 -> 0.75: image slides from right to center + fades in
   late final Animation<Offset> _imageSlide = Tween<Offset>(
     begin: const Offset(0.35, 0),
     end: Offset.zero,
@@ -43,7 +48,6 @@ class _SplashScreenState extends State<SplashScreen>
     curve: const Interval(0.25, 0.75, curve: Curves.easeOut),
   );
 
-  // 0.7 -> 1.0: icons fade & pop in after image settles
   late final Animation<double> _iconsFade = CurvedAnimation(
     parent: _introController,
     curve: const Interval(0.7, 1.0, curve: Curves.easeOut),
@@ -51,7 +55,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   late final Animation<Offset> _float = Tween<Offset>(
     begin: Offset.zero,
-    end: const Offset(0, -0.06),
+    end: const Offset(0, -0.015),
   ).animate(
     CurvedAnimation(parent: _floatController, curve: Curves.easeInOut),
   );
@@ -75,127 +79,146 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+
     return Scaffold(
       body: PastelBackground(
         child: SafeArea(
-          child: Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Space reserved for your future logo and animation
-                const SizedBox(height: 160),
-                FadeTransition(
-                  opacity: _textFade,
-                  child: Column(
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.all(5),
-                        child: Text(
-                          appName, // change to AppConfig.appName if defined on a class
-                          style: TextStyle(
-                            color: Colors.black,
-                            fontSize: 32,
-                            fontWeight: FontWeight.bold,
+          child: Column(
+            children: [
+              const Spacer(flex: 3),
+              FadeTransition(
+                opacity: _textFade,
+                child: Column(
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: appName.substring(0, appName.length - 4),
+                            style: const TextStyle(color: _navy),
                           ),
-                        ),
+                          TextSpan(
+                            text: appName.substring(appName.length - 4),
+                            style: const TextStyle(color: _blue),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 10),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 24),
-                        child: Text(
-                          'Your Building. Our Professionals. One Platform.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.grey,
-                            fontSize: 16,
-                          ),
-                        ),
+                      style: const TextStyle(
+                        fontSize: 40,
+                        fontWeight: FontWeight.w800,
+                        fontStyle: FontStyle.italic,
+                        letterSpacing: -1.2,
+                        height: 1.1,
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Expanded(
-                  child: ClipRect(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        FadeTransition(
-                          opacity: _imageFade,
-                          child: SlideTransition(
-                            position: _imageSlide,
-                            child: SlideTransition(
-                              position: _float,
-                              child: Transform.scale(
-                                scale: 1.15,
-                                child: Image.asset(
-                                  'assets/images/splash_bottom_house.png',
-                                  fit: BoxFit.cover,
-                                  width: double.infinity,
-                                  errorBuilder: (_, __, ___) =>
-                                      const SizedBox.shrink(),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        _FloatingIcon(
-                          introOpacity: _iconsFade,
-                          controller: _floatController,
-                          phase: 0.0,
-                          left: 36,
-                          top: 28,
-                          child: const _PlumbingTapIcon(),
-                        ),
-                        _FloatingIcon(
-                          introOpacity: _iconsFade,
-                          controller: _floatController,
-                          phase: 0.25,
-                          right: 42,
-                          top: 44,
-                          child: const Icon(
-                            Icons.format_paint_rounded,
-                            size: 32,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        _FloatingIcon(
-                          introOpacity: _iconsFade,
-                          controller: _floatController,
-                          phase: 0.5,
-                          left: 68,
-                          bottom: 64,
-                          child: const Icon(
-                            Icons.bolt_rounded,
-                            size: 34,
-                            color: Colors.black87,
-                          ),
-                        ),
-                        _FloatingIcon(
-                          introOpacity: _iconsFade,
-                          controller: _floatController,
-                          phase: 0.75,
-                          right: 54,
-                          bottom: 52,
-                          child: const Icon(
-                            Icons.ac_unit_rounded,
-                            size: 32,
-                            color: Colors.black87,
-                          ),
-                        ),
-                      ],
                     ),
-                  ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Your Building. Our Professionals.\nOne Platform.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _tagline,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        height: 1.45,
+                        letterSpacing: 0.1,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const Spacer(flex: 2),
+              _buildHeroArea(size.width),
+              SizedBox(height: size.height * 0.15),
+            ],
           ),
         ),
       ),
     );
   }
+
+  Widget _buildHeroArea(double width) {
+    final houseWidth = width * 0.92;
+    final houseHeight = houseWidth * 0.75; // image is 4:3
+    const iconZone = 96.0;
+
+    return SizedBox(
+      width: width,
+      height: houseHeight + iconZone,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: (width - houseWidth) / 2,
+            bottom: 0,
+            width: houseWidth,
+            height: houseHeight,
+            child: FadeTransition(
+              opacity: _imageFade,
+              child: SlideTransition(
+                position: _imageSlide,
+                child: SlideTransition(
+                  position: _float,
+                  child: Image.asset(
+                    'assets/images/splash_bottom_house.png',
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          _FloatingIcon(
+            introOpacity: _iconsFade,
+            controller: _floatController,
+            phase: 0.0,
+            left: width * 0.20,
+            top: 22,
+            child: const _PlumbingTapIcon(),
+          ),
+          _FloatingIcon(
+            introOpacity: _iconsFade,
+            controller: _floatController,
+            phase: 0.2,
+            left: width * 0.5 - 26,
+            top: 0,
+            child: const Icon(
+              Icons.bolt_rounded,
+              size: 30,
+              color: Color(0xFFFFB400),
+            ),
+          ),
+          _FloatingIcon(
+            introOpacity: _iconsFade,
+            controller: _floatController,
+            phase: 0.4,
+            right: width * 0.20,
+            top: 22,
+            child: const Icon(
+              Icons.format_paint_rounded,
+              size: 28,
+              color: _blue,
+            ),
+          ),
+          _FloatingIcon(
+            introOpacity: _iconsFade,
+            controller: _floatController,
+            phase: 0.6,
+            right: width * 0.08,
+            top: 70,
+            child: const Icon(
+              Icons.ac_unit_rounded,
+              size: 28,
+              color: _blue,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
+/// White round bubble with a soft shadow that holds an icon and drifts slowly.
 class _FloatingIcon extends StatelessWidget {
   const _FloatingIcon({
     required this.introOpacity,
@@ -205,7 +228,6 @@ class _FloatingIcon extends StatelessWidget {
     this.left,
     this.right,
     this.top,
-    this.bottom,
   });
 
   final Animation<double> introOpacity;
@@ -215,7 +237,6 @@ class _FloatingIcon extends StatelessWidget {
   final double? left;
   final double? right;
   final double? top;
-  final double? bottom;
 
   @override
   Widget build(BuildContext context) {
@@ -223,7 +244,6 @@ class _FloatingIcon extends StatelessWidget {
       left: left,
       right: right,
       top: top,
-      bottom: bottom,
       child: FadeTransition(
         opacity: introOpacity,
         child: ScaleTransition(
@@ -231,14 +251,26 @@ class _FloatingIcon extends StatelessWidget {
           child: AnimatedBuilder(
             animation: controller,
             builder: (context, child) {
-              final t = (controller.value + phase) % 1.0;
-              final dy = -6.0 * (0.5 - (t - 0.5).abs() * 2.0);
-              return Transform.translate(
-                offset: Offset(0, dy),
-                child: child,
-              );
+              final dy = -4.0 * math.sin(2 * math.pi * (controller.value + phase));
+              return Transform.translate(offset: Offset(0, dy), child: child);
             },
-            child: child,
+            child: Container(
+              width: 52,
+              height: 52,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withAlpha(235),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x261677F2),
+                    blurRadius: 14,
+                    offset: Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: child,
+            ),
           ),
         ),
       ),
@@ -252,17 +284,18 @@ class _PlumbingTapIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const SizedBox(
-      width: 40,
-      height: 40,
+      width: 34,
+      height: 34,
       child: Stack(
         alignment: Alignment.center,
         children: [
           Positioned(
             top: 0,
+            left: 2,
             child: Icon(
               Icons.plumbing_rounded,
-              size: 28,
-              color: Colors.black87,
+              size: 26,
+              color: Color(0xFF1677F2),
             ),
           ),
           Positioned(
@@ -270,8 +303,8 @@ class _PlumbingTapIcon extends StatelessWidget {
             right: 4,
             child: Icon(
               Icons.water_drop_rounded,
-              size: 16,
-              color: Colors.blue,
+              size: 14,
+              color: Color(0xFF4DA3FF),
             ),
           ),
         ],
