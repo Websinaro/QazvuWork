@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import '../config/config.dart';
 import '../theme/background_linear_gradient.dart';
+import 'home_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -68,6 +70,37 @@ class _SplashScreenState extends State<SplashScreen>
         _floatController.repeat(reverse: true);
       }
     });
+    _startUp();
+  }
+
+  /// Checks location permission (asking if needed) and then opens Home.
+  /// Home is opened whatever the answer is: allowed, denied or denied forever.
+  Future<void> _startUp() async {
+    // Keep the splash visible for at least this long.
+    final minSplash = Future<void>.delayed(const Duration(milliseconds: 2500));
+
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        // Shows the system permission dialog.
+        permission = await Geolocator.requestPermission();
+      }
+      // `deniedForever` (or any other result) simply continues to Home.
+    } catch (_) {
+      // Never block the app on a permission error.
+    }
+
+    await minSplash;
+    if (!mounted) return;
+
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 500),
+        pageBuilder: (_, __, ___) => const HomeScreen(),
+        transitionsBuilder: (_, animation, __, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
   }
 
   @override
