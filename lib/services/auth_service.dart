@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
+
+import '../config/config.dart';
+import 'api_client.dart';
 
 /// Result of a token refresh call to your backend.
 class AuthTokens {
@@ -24,9 +29,10 @@ class AuthService {
   /// UI listens to this (e.g. the Profile page).
   static final ValueNotifier<bool> isLoggedIn = ValueNotifier<bool>(false);
 
-  /// Set this once your backend exists: exchange a refresh token for new
-  /// tokens. Return null if the refresh token was rejected.
-  static Future<AuthTokens?> Function(String refreshToken)? onRefresh;
+  /// Exchanges a refresh token for new tokens. Returns null if the server
+  /// rejected it. Network errors are rethrown so the saved login is kept.
+  static Future<AuthTokens?> Function(String refreshToken)? onRefresh =
+      _refreshFromServer;
 
   static String? _accessToken;
 
@@ -62,6 +68,65 @@ class AuthService {
       _accessToken = null;
       isLoggedIn.value = false;
     }
+  }
+
+  /// Logs in against the backend. Returns null on success, otherwise a
+  /// user-facing error message. The password is sent only over HTTPS and is
+  /// never stored; the server hashes/verifies it (Argon2).
+  static Future<String?> login({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final res = await ApiClient.post(ApiConfig.login, {
+        'email': email,
+        'password': password,
+      });
+
+      if (res.ok) {
+        final access = res.json?['accessToken'];
+        final refresh = res.json?['refreshToken'];
+        if (access is! String) return 'Unexpected server response.';
+        await signIn(
+          accessToken: access,
+          refreshToken: refresh is String ? refresh : null,
+        );
+        return null;
+      }
+      if (res.statusCode == 400 || res.statusCode == 401) {
+        return 'Invalid email or password.';
+      }
+      if (res.statusCode == 429) {
+        return 'Too many attempts. Please try again later.';
+      }
+      return 'Something went wrong. Please try again.';
+    } on TimeoutException {
+      return 'Connection timed out. Please try again.';
+    } catch (_) {
+      return 'Could not reach the server. Check your connection.';
+    }
+  }
+
+  static Future<AuthTokens?> _refreshFromServer(String refreshToken) async {
+    final res = await ApiClient.post(
+      ApiConfig.refresh,
+      {'refreshToken': refreshToken},
+    );
+    if (res.ok) {
+      final access = res.json?['accessToken'];
+      final refresh = res.json?['refreshToken'];
+      if (access is String) {
+        return AuthTokens(
+          accessToken: access,
+          refreshToken: refresh is String ? refresh : null,
+        );
+      }
+      return null;
+    }
+    if (res.statusCode == 400 || res.statusCode == 401 || res.statusCode == 403) {
+      return null; // refresh token rejected -> log out
+    }
+    throw StateError('Refresh failed: ${res.statusCode}'); // keep saved login
   }
 
   /// Call after a successful login / signup response from your backend.
