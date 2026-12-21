@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../config/config.dart';
 
@@ -15,7 +16,7 @@ class ApiResponse {
   bool get ok => statusCode >= 200 && statusCode < 300;
 }
 
-/// Thin HTTPS-only JSON client. Paths come from [ApiConfig].
+/// Thin HTTPS-only client. Paths come from [ApiConfig].
 /// Never logs request bodies (they contain passwords / tokens).
 class ApiClient {
   ApiClient._();
@@ -28,6 +29,14 @@ class ApiClient {
     }
     final prefix = base.path.replaceAll(RegExp(r'/+$'), '');
     return base.replace(path: '$prefix$path');
+  }
+
+  static Map<String, dynamic>? _decode(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return null;
   }
 
   static Future<ApiResponse> post(
@@ -46,12 +55,39 @@ class ApiClient {
           body: jsonEncode(body),
         )
         .timeout(ApiConfig.timeout);
+    return ApiResponse(response.statusCode, _decode(response.body));
+  }
 
-    Map<String, dynamic>? json;
-    try {
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map<String, dynamic>) json = decoded;
-    } catch (_) {}
-    return ApiResponse(response.statusCode, json);
+  /// multipart/form-data upload (text fields + one optional image file).
+  static Future<ApiResponse> postMultipart(
+    String path,
+    Map<String, String> fields, {
+    String? filePath,
+    String fileField = 'photo',
+  }) async {
+    final request = http.MultipartRequest('POST', _uri(path))
+      ..headers['Accept'] = 'application/json'
+      ..fields.addAll(fields);
+
+    if (filePath != null) {
+      request.files.add(
+        await http.MultipartFile.fromPath(
+          fileField,
+          filePath,
+          contentType: _imageType(filePath),
+        ),
+      );
+    }
+
+    final streamed = await request.send().timeout(ApiConfig.uploadTimeout);
+    final response = await http.Response.fromStream(streamed);
+    return ApiResponse(response.statusCode, _decode(response.body));
+  }
+
+  static MediaType _imageType(String path) {
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.png')) return MediaType('image', 'png');
+    if (lower.endsWith('.webp')) return MediaType('image', 'webp');
+    return MediaType('image', 'jpeg');
   }
 }

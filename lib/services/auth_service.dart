@@ -107,6 +107,62 @@ class AuthService {
     }
   }
 
+  /// Account creation with a JSON body (customers).
+  static Future<String?> signup(Map<String, dynamic> body) =>
+      _handleSignup(() => ApiClient.post(ApiConfig.signup, body));
+
+  /// Account creation with a photo (professionals), multipart/form-data.
+  static Future<String?> signupMultipart(
+    Map<String, String> fields, {
+    String? filePath,
+  }) =>
+      _handleSignup(
+        () => ApiClient.postMultipart(
+          ApiConfig.signup,
+          fields,
+          filePath: filePath,
+        ),
+      );
+
+  /// Returns null on success, otherwise a user-facing error message.
+  /// If the server returns tokens the user is logged in straight away;
+  /// otherwise (e.g. email verification first) they log in manually.
+  static Future<String?> _handleSignup(
+    Future<ApiResponse> Function() call,
+  ) async {
+    try {
+      final res = await call();
+      if (res.ok) {
+        final access = res.json?['accessToken'];
+        final refresh = res.json?['refreshToken'];
+        if (access is String) {
+          await signIn(
+            accessToken: access,
+            refreshToken: refresh is String ? refresh : null,
+          );
+        }
+        return null;
+      }
+      if (res.statusCode == 409) {
+        return 'An account with this email or phone already exists.';
+      }
+      if (res.statusCode == 400 || res.statusCode == 422) {
+        final message = res.json?['message'];
+        return message is String
+            ? message
+            : 'Please check your details and try again.';
+      }
+      if (res.statusCode == 429) {
+        return 'Too many attempts. Please try again later.';
+      }
+      return 'Something went wrong. Please try again.';
+    } on TimeoutException {
+      return 'Connection timed out. Please try again.';
+    } catch (_) {
+      return 'Could not reach the server. Check your connection.';
+    }
+  }
+
   static Future<AuthTokens?> _refreshFromServer(String refreshToken) async {
     final res = await ApiClient.post(
       ApiConfig.refresh,

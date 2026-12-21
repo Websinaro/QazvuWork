@@ -19,4 +19,5 @@ class ApiConfig {
   static const String forgotPassword = '/auth/forgot-password';
 
   static const Duration timeout = Duration(seconds: 15);
+  static const Duration uploadTimeout = Duration(seconds: 45);
 }
