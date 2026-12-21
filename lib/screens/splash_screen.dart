@@ -129,9 +129,11 @@ class _SplashScreenState extends State<SplashScreen>
                               child: Transform.scale(
                                 scale: 1.15,
                                 child: Image.asset(
-                                  'assets/images/splash_bottom.png',
+                                  'assets/images/splash_bottom_house.png',
                                   fit: BoxFit.cover,
                                   width: double.infinity,
+                                  errorBuilder: (_, __, ___) =>
+                                      const SizedBox.shrink(),
                                 ),
                               ),
                             ),
