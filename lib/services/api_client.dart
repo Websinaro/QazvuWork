@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
+import 'dart:io';
+
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http_parser/http_parser.dart';
 
 import '../config/config.dart';
@@ -21,11 +23,23 @@ class ApiResponse {
 class ApiClient {
   ApiClient._();
 
+  static final http.Client _client = _createClient();
+
+  static http.Client _createClient() {
+    SecurityContext? context;
+    if (ApiConfig.pinnedCa.isNotEmpty) {
+      context = SecurityContext(withTrustedRoots: false)
+        ..setTrustedCertificatesBytes(base64Decode(ApiConfig.pinnedCa));
+    }
+    return IOClient(
+      HttpClient(context: context)..connectionTimeout = ApiConfig.timeout,
+    );
+  }
+
   static Uri _uri(String path) {
     final base = Uri.parse(ApiConfig.baseUrl);
-    // Release builds must use TLS. Plain http is allowed only in debug.
-    if (base.scheme != 'https' && !kDebugMode) {
-      throw StateError('API base URL must use HTTPS');
+    if (base.scheme != 'https' || base.host.isEmpty) {
+      throw StateError('API_BASE_URL must be an https URL');
     }
     final prefix = base.path.replaceAll(RegExp(r'/+$'), '');
     return base.replace(path: '$prefix$path');
@@ -43,17 +57,33 @@ class ApiClient {
     String path,
     Map<String, dynamic> body, {
     String? bearerToken,
+  }) =>
+      send('POST', path, body: body, bearerToken: bearerToken);
+
+  /// Redirects are not followed, so credentials never leave the API host.
+  static Future<ApiResponse> send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String>? query,
+    String? bearerToken,
   }) async {
-    final response = await http
-        .post(
-          _uri(path),
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            if (bearerToken != null) 'Authorization': 'Bearer $bearerToken',
-          },
-          body: jsonEncode(body),
-        )
+    var uri = _uri(path);
+    if (query != null) uri = uri.replace(queryParameters: query);
+    final request = http.Request(method, uri)
+      ..followRedirects = false
+      ..followRedirects = false
+      ..headers['Accept'] = 'application/json';
+    if (bearerToken != null) {
+      request.headers['Authorization'] = 'Bearer $bearerToken';
+    }
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
+    }
+    final response = await _client
+        .send(request)
+        .then(http.Response.fromStream)
         .timeout(ApiConfig.timeout);
     return ApiResponse(response.statusCode, _decode(response.body));
   }
@@ -79,7 +109,7 @@ class ApiClient {
       );
     }
 
-    final streamed = await request.send().timeout(ApiConfig.uploadTimeout);
+    final streamed = await _client.send(request).timeout(ApiConfig.uploadTimeout);
     final response = await http.Response.fromStream(streamed);
     return ApiResponse(response.statusCode, _decode(response.body));
   }

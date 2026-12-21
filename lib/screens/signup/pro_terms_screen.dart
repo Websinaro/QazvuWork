@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import '../../components/auth_widgets.dart';
-import '../../config/terms_text.dart';
+import '../../services/backend.dart';
 import '../../services/auth_service.dart';
 import '../../theme/background_linear_gradient.dart';
 import 'signup_data.dart';
@@ -23,13 +23,26 @@ class _ProTermsScreenState extends State<ProTermsScreen> {
   bool _readToEnd = false;
   bool _loading = false;
   String? _error;
+  ({String version, String text})? _terms;
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_checkEnd);
     // If the text is short enough to fit, there is nothing to scroll.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkEnd());
+    _loadTerms();
+  }
+
+  Future<void> _loadTerms() async {
+    setState(() => _error = null);
+    try {
+      final terms = await Backend.terms('professional');
+      if (!mounted) return;
+      setState(() => _terms = terms);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkEnd());
+    } catch (_) {
+      if (mounted) setState(() => _error = "Couldn't load the terms.");
+    }
   }
 
   @override
@@ -39,7 +52,7 @@ class _ProTermsScreenState extends State<ProTermsScreen> {
   }
 
   void _checkEnd() {
-    if (_readToEnd || !_scroll.hasClients) return;
+    if (_terms == null || _readToEnd || !_scroll.hasClients) return;
     final pos = _scroll.position;
     if (pos.maxScrollExtent <= 0 || pos.pixels >= pos.maxScrollExtent - 24) {
       setState(() => _readToEnd = true);
@@ -75,7 +88,7 @@ class _ProTermsScreenState extends State<ProTermsScreen> {
             'radiusKm': d.radiusKm.round(),
           }),
         'acceptedTerms': 'true',
-        'termsVersion': termsVersion,
+        'termsVersion': _terms!.version,
       },
       filePath: d.photo?.path,
     );
@@ -122,7 +135,7 @@ class _ProTermsScreenState extends State<ProTermsScreen> {
                         controller: _scroll,
                         padding: const EdgeInsets.all(20),
                         child: Text(
-                          professionalTerms.trim(),
+                          _terms?.text.trim() ?? 'Loading…',
                           style: const TextStyle(
                             color: Color(0xFF1E2A5A),
                             fontSize: 15,
@@ -152,6 +165,8 @@ class _ProTermsScreenState extends State<ProTermsScreen> {
                     ),
                   ),
                 AuthErrorText(_error),
+                if (_terms == null && _error != null)
+                  TextButton(onPressed: _loadTerms, child: const Text('Retry')),
                 GradientButton(
                   label: 'Accept & Sign Up',
                   loading: _loading,

@@ -19,18 +19,3 @@ class ProSignupData {
   double radiusKm = 10;
 }
 
-/// Preloaded work categories.
-const List<String> workCategories = [
-  'Plumbing',
-  'Electrical',
-  'Painting',
-  'AC & Cooling',
-  'Carpentry',
-  'Cleaning',
-  'Appliance Repair',
-  'Pest Control',
-  'Gardening',
-  'Masonry',
-  'Home Security',
-  'Moving & Packing',
-];

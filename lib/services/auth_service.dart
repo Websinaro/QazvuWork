@@ -39,19 +39,45 @@ class AuthService {
   /// Read-only copy of the current access token (for API headers).
   static String? get accessToken => _accessToken;
 
+  /// Display name, filled from the backend (GET /me).
+  static final ValueNotifier<String?> userName = ValueNotifier<String?>(null);
+
+  static Future<void>? _restoring;
+
+  /// Concurrent callers share one refresh, so a rotating refresh token is
+  /// never used twice.
+  static Future<void> restoreSession({bool forceRefresh = false}) =>
+      _restoring ??=
+          _restore(forceRefresh).whenComplete(() => _restoring = null);
+
+  /// Revokes the session on the server, then clears it on the device.
+  static Future<void> logout() async {
+    try {
+      final refresh = await _storage.read(key: _kRefresh);
+      await ApiClient.post(
+        ApiConfig.logout,
+        {'refreshToken': refresh},
+        bearerToken: _accessToken,
+      );
+    } catch (_) {
+      // Offline: still log out locally.
+    }
+    await signOut();
+  }
+
   /// Call once at app start (the splash screen does this).
-  static Future<void> restoreSession() async {
+  static Future<void> _restore(bool forceRefresh) async {
     try {
       final access = await _storage.read(key: _kAccess);
       final refresh = await _storage.read(key: _kRefresh);
 
-      if (access != null && _isValid(access)) {
+      if (!forceRefresh && access != null && _isValid(access)) {
         _accessToken = access;
         isLoggedIn.value = true;
         return;
       }
 
-      if (refresh != null && _isValid(refresh) && onRefresh != null) {
+      if (refresh != null && onRefresh != null) {
         final tokens = await onRefresh!(refresh);
         if (tokens != null) {
           await signIn(
@@ -201,6 +227,7 @@ class AuthService {
   /// Clears tokens from secure storage and logs the user out.
   static Future<void> signOut() async {
     _accessToken = null;
+    userName.value = null;
     isLoggedIn.value = false;
     try {
       await _storage.delete(key: _kAccess);

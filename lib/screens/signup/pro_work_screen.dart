@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../components/auth_widgets.dart';
 import 'pro_radius_screen.dart';
 import 'signup_data.dart';
+import '../../services/backend.dart';
 
 /// Professional sign-up, step 2: choose the field(s) of work.
 class ProWorkScreen extends StatefulWidget {
@@ -16,10 +17,32 @@ class ProWorkScreen extends StatefulWidget {
 class _ProWorkScreenState extends State<ProWorkScreen> {
   final _custom = TextEditingController();
   late final Set<String> _selected = {...widget.data.categories};
-  late final List<String> _customItems = widget.data.categories
-      .where((c) => !workCategories.contains(c))
-      .toList();
+  List<String> workCategories = [];
+  List<String> _customItems = [];
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final list = await Backend.services();
+      if (!mounted) return;
+      setState(() {
+        workCategories = list.map((s) => s.name).toList();
+        _customItems = _selected
+            .where((c) => !workCategories.contains(c))
+            .toList();
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = "Couldn't load the list. Add your work below.");
+      }
+    }
+  }
 
   @override
   void dispose() {

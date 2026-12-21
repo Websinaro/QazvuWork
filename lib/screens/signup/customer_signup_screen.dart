@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../components/auth_widgets.dart';
 import '../../components/terms_sheet.dart';
-import '../../config/terms_text.dart';
+import '../../services/backend.dart';
 import '../../services/auth_service.dart';
 import '../../services/location_service.dart';
 import '../../utils/validators.dart';
@@ -33,6 +33,20 @@ class _CustomerSignupScreenState extends State<CustomerSignupScreen>
 
   bool _agreed = false;
   bool _showTermsError = false;
+  ({String version, String text})? _terms;
+
+  /// Loads the current terms once; they must be available to sign up.
+  Future<({String version, String text})?> _loadTerms() async {
+    try {
+      return _terms ??= await Backend.terms('customer');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text("Couldn't load the terms. Please try again.")));
+      }
+      return null;
+    }
+  }
   bool _loading = false;
   String? _error;
 
@@ -137,6 +151,13 @@ class _CustomerSignupScreenState extends State<CustomerSignupScreen>
     });
 
     final loc = _location;
+    final terms = await _loadTerms();
+    if (!mounted) return;
+    if (terms == null) {
+      setState(() => _loading = false);
+      return;
+    }
+
     final error = await AuthService.signup({
       'role': 'customer',
       'name': _name.text.trim(),
@@ -155,7 +176,7 @@ class _CustomerSignupScreenState extends State<CustomerSignupScreen>
           'label': loc.label,
         },
       'acceptedTerms': true,
-      'termsVersion': termsVersion,
+      'termsVersion': terms.version,
     });
 
     if (!mounted) return;
@@ -288,6 +309,7 @@ class _CustomerSignupScreenState extends State<CustomerSignupScreen>
                 ),
                 const SizedBox(height: 20),
                 _TermsRow(
+                  loadTerms: _loadTerms,
                   agreed: _agreed,
                   showError: _showTermsError,
                   onChanged: _loading
@@ -405,11 +427,13 @@ class _LocationField extends StatelessWidget {
 
 class _TermsRow extends StatelessWidget {
   const _TermsRow({
+    required this.loadTerms,
     required this.agreed,
     required this.showError,
     required this.onChanged,
   });
 
+  final Future<({String version, String text})?> Function() loadTerms;
   final bool agreed;
   final bool showError;
   final ValueChanged<bool>? onChanged;
@@ -440,11 +464,15 @@ class _TermsRow extends StatelessWidget {
               style: TextStyle(color: AuthColors.navy, fontSize: 15.5),
             ),
             GestureDetector(
-              onTap: () => showTermsSheet(
-                context,
-                title: 'Terms and Conditions',
-                text: customerTerms,
-              ),
+              onTap: () async {
+                final terms = await loadTerms();
+                if (terms == null || !context.mounted) return;
+                showTermsSheet(
+                  context,
+                  title: 'Terms and Conditions',
+                  text: terms.text,
+                );
+              },
               child: const Text(
                 'Terms and Conditions',
                 style: TextStyle(
