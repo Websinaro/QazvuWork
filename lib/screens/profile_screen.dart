@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import '../models/profile_models.dart';
 import '../services/auth_service.dart';
+import '../services/profile_service.dart';
 import '../theme/background_linear_gradient.dart';
 import 'login_screen.dart';
+import 'profile/user/user_profile_page.dart';
+import 'profile/worker/worker_profile_page.dart';
 import 'signup_screen.dart';
 
 /// Profile page. If the user is not logged in it asks them to log in or
-/// sign up; otherwise it shows the plain background (content comes later).
+/// sign up; otherwise it shows the customer or worker profile.
 /// Hosted inside [HomeScreen]'s Scaffold, so it has no Scaffold of its own.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -16,10 +20,59 @@ class ProfileScreen extends StatelessWidget {
       valueListenable: AuthService.isLoggedIn,
       builder: (context, loggedIn, _) {
         if (loggedIn) {
-          return const PastelBackground();
+          return const _LoggedInProfile();
         }
         return const PastelBackground(child: _LoginPrompt());
       },
+    );
+  }
+}
+
+class _LoggedInProfile extends StatefulWidget {
+  const _LoggedInProfile();
+
+  @override
+  State<_LoggedInProfile> createState() => _LoggedInProfileState();
+}
+
+class _LoggedInProfileState extends State<_LoggedInProfile> {
+  late Future<ProfileData> _future = ProfileService.profile();
+  ProfileData? _last;
+
+  Future<void> _reload() {
+    final f = ProfileService.profile();
+    setState(() => _future = f);
+    return f.then<void>((_) {}, onError: (_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PastelBackground(
+      child: SafeArea(
+        bottom: false,
+        child: FutureBuilder<ProfileData>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.hasData) _last = snap.data;
+            final p = snap.data ?? _last;
+            if (p == null) {
+              if (!snap.hasError) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              return Center(
+                child: TextButton.icon(
+                  onPressed: _reload,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text("Couldn't load profile. Tap to retry."),
+                ),
+              );
+            }
+            return p.isWorker
+                ? WorkerProfilePage(profile: p, onChanged: _reload)
+                : UserProfilePage(profile: p, onChanged: _reload);
+          },
+        ),
+      ),
     );
   }
 }

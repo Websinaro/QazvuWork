@@ -1,0 +1,82 @@
+DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
+
+class ProfileData {
+  ProfileData.fromJson(Map<String, dynamic> j)
+      : id = j['id'].toString(),
+        name = j['name'] as String,
+        email = j['email'] as String,
+        phone = j['phone'] as String? ?? '',
+        isWorker = j['role'] == 'professional',
+        trade = j['trade'] as String?,
+        available = j['available'] == true,
+        rating = (j['rating'] as num?)?.toDouble() ?? 0,
+        jobsDone = (j['jobsDone'] as num?)?.toInt() ?? 0,
+        serviceRadiusKm = (j['serviceRadiusKm'] as num?)?.toInt();
+
+  final String id, name, email, phone;
+  final bool isWorker;
+  final String? trade;
+  final bool available;
+  final double rating;
+  final int jobsDone;
+  final int? serviceRadiusKm;
+}
+
+class Address {
+  Address.fromJson(Map<String, dynamic> j)
+      : id = j['id'].toString(),
+        label = j['label'] as String,
+        line1 = j['line1'] as String,
+        city = j['city'] as String,
+        pincode = j['pincode'] as String,
+        isDefault = j['isDefault'] == true;
+
+  final String id, label, line1, city, pincode;
+  final bool isDefault;
+}
+
+class Order {
+  Order.fromJson(Map<String, dynamic> j)
+      : id = j['id'].toString(),
+        service = j['service'] as String,
+        status = j['status'] as String,
+        scheduledAt = _date(j['scheduledAt']),
+        address = j['address'] as String? ?? '',
+        price = (j['price'] as num?)?.toInt(),
+        person = (j['workerName'] ?? j['customerName']) as String?;
+
+  final String id, service, status, address;
+  final DateTime? scheduledAt;
+  final int? price;
+
+  /// The worker (for customers) or the customer (for workers).
+  final String? person;
+}
+
+class TicketMessage {
+  TicketMessage.fromJson(Map<String, dynamic> j)
+      : fromSupport = j['from'] == 'support',
+        text = j['text'] as String,
+        at = _date(j['at']);
+
+  final bool fromSupport;
+  final String text;
+  final DateTime? at;
+}
+
+class Ticket {
+  Ticket.fromJson(Map<String, dynamic> j)
+      : id = j['id'].toString(),
+        subject = j['subject'] as String,
+        open = j['status'] == 'open',
+        createdAt = _date(j['createdAt']),
+        messages = ((j['messages'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(TicketMessage.fromJson)
+            .toList();
+
+  final String id, subject;
+  final bool open;
+  final DateTime? createdAt;
+  final List<TicketMessage> messages;
+}

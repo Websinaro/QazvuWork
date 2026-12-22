@@ -11,12 +11,24 @@ Optional pinning: `--dart-define=API_CA_PEM_B64=<base64 of CA PEM>`
 | POST /auth/forgot-password | see login screen | 2xx |
 | GET /me (auth) | | name |
 | GET /notifications/unread-count (auth) | | count (int) |
+| GET /profile (auth) | | id, name, email, phone, role; workers also trade, available, rating, jobsDone, serviceRadiusKm |
+| PATCH /profile (auth) | name? , available? (workers) | profile |
+| POST /profile/email, /profile/phone (auth) | email or phone, password | profile (403 wrong password, 409 in use) |
+| POST /profile/password (auth) | currentPassword, newPassword | {} |
+| GET/POST /addresses, PUT/DELETE /addresses/:id (auth) | label, line1, city, pincode, isDefault? | items: id, label, line1, city, pincode, isDefault |
+| GET /orders (auth) | | items: id, service, status (pending/accepted/completed/cancelled), scheduledAt, address, price, workerName or customerName |
+| POST /orders/:id/cancel (customer) | | order |
+| POST /orders/:id/status (worker) | status: accepted/declined/completed | order |
+| GET/POST /tickets, GET /tickets/:id, POST /tickets/:id/messages (auth) | subject, message / text | tickets with messages: from (user/support), text, at |
+| GET /support | | phone, email, hours |
 | GET /services | | items: name, icon, color "#RRGGBB", keywords, featured |
 | POST /workers/nearby | latitude?, longitude? | items (best first): id, name, trade, rating, available, distanceKm?, photoUrl? |
 | GET /home/banner | | tagline, title, highlight |
 | GET /terms?role=customer\|professional | | version, text |
 
 Icon keys: plumbing, electrical, ac, carpentry, painting, cleaning, masonry, appliance, tiling, roofing, waterproofing, welding, pest, gardening, security, interior, moving
+
+Test it with `mock_server/` (see its README).
 
 Server must: use TLS 1.2+, hash passwords (Argon2), rate-limit auth, rotate and
 revoke refresh tokens, validate all input and check authorization on every request.
