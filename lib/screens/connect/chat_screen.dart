@@ -154,10 +154,9 @@ class _ChatScreenState extends State<ChatScreen> {
           IconButton(
             tooltip: 'Voice call',
             icon: const Icon(Icons.call_rounded),
-            onPressed: () {
-              if (!CallService.call(_booking, name)) {
-                toast(context, 'Cannot call right now. Please try again.');
-              }
+            onPressed: () async {
+              final problem = await CallService.call(_booking, name);
+              if (problem != null) CallService.warn(problem);
             },
           ),
         ],

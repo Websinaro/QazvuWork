@@ -23,6 +23,15 @@ class RealtimeService {
   /// Booking whose chat is on screen.
   static String? openChat;
 
+  /// Call in progress, sent with every auth so the server can reattach it.
+  static String? Function()? activeCallId;
+
+  static Map<String, dynamic> _auth(String token) => {
+        'type': 'auth',
+        'token': token,
+        if (activeCallId?.call() case final String id) 'callId': id,
+      };
+
   static final _events = StreamController<Map<String, dynamic>>.broadcast();
   static Stream<Map<String, dynamic>> get events => _events.stream;
 
@@ -73,7 +82,7 @@ class RealtimeService {
       socket.pingInterval = const Duration(seconds: 20);
       _socket = socket;
       _sentToken = token;
-      socket.add(jsonEncode({'type': 'auth', 'token': token}));
+      socket.add(jsonEncode(_auth(token)));
       socket.listen(
         _onData,
         onDone: () => _onClosed(socket),
@@ -92,7 +101,7 @@ class RealtimeService {
   /// Sends the new access token after it has been renewed.
   static Future<void> _renew() async {
     final token = await AuthService.getValidAccessToken();
-    if (token != null && token != _sentToken && send({'type': 'auth', 'token': token})) {
+    if (token != null && token != _sentToken && send(_auth(token))) {
       _sentToken = token;
     }
   }

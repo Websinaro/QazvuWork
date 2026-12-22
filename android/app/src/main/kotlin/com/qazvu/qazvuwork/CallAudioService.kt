@@ -31,10 +31,8 @@ class CallAudioService : Service() {
         return START_NOT_STICKY
     }
 
-    // App swiped away: the call is gone, so remove the notification too.
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        stopSelf()
-    }
+    // No onTaskRemoved: swiping the app away must not end the call. The service
+    // stops when the call does.
 
     private fun buildNotification(): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

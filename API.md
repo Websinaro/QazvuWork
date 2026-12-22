@@ -38,6 +38,8 @@ Close with code 4001 for a missing, invalid or expired token. Server replies `{t
 |---|---|---|
 | chat | type "chat", bookingId, clientId, text (max 1000) | type "message", bookingId, message{id, mine, text, at, clientId?} to both parties; same clientId = same message |
 | call | type "call", action offer/answer/ice/end, bookingId, callId, sdp?, candidate? | same, plus action "ringing", peerName on offer, reason on end (ended/declined/busy/unavailable/disconnected/answered_elsewhere) |
+| call (during) | action hold (on, reason user/phone), record (on), record_ack; end may carry reason "busy" | forwarded to the other side; "missed" (peerName) to someone who is already on a call |
+| auth (reconnect) | callId of the call still in progress | server reattaches it; a talking call is kept for 30 s after a socket drop, else "end" |
 | error | | type "error", message, clientId?, callId? |
 
 ## Privacy rules the real backend must enforce

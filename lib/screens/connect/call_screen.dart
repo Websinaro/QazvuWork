@@ -34,7 +34,7 @@ class _CallScreenState extends State<CallScreen> {
   void _changed() {
     if (!mounted) return;
     if (s.ended && _close == null) {
-      _close = Timer(const Duration(milliseconds: 1500), () {
+      _close = Timer(Duration(milliseconds: s.warning ? 3500 : 1500), () {
         if (!mounted) return;
         final route = ModalRoute.of(context);
         if (route != null) Navigator.of(context).removeRoute(route);
@@ -63,6 +63,11 @@ class _CallScreenState extends State<CallScreen> {
       case CallState.connecting:
         return 'Connecting…';
       case CallState.connected:
+        if (s.held) return 'On hold';
+        if (s.peerHold == 'phone') {
+          return '${s.peerName} is on another call. Please hold.';
+        }
+        if (s.peerHold != null) return '${s.peerName} put you on hold';
         final d = DateTime.now().difference(s.connectedAt!);
         String two(int n) => n.toString().padLeft(2, '0');
         return '${two(d.inMinutes)}:${two(d.inSeconds % 60)}';
@@ -117,6 +122,21 @@ class _CallScreenState extends State<CallScreen> {
                       ],
                     ),
                   ],
+                  if (s.ended && s.warning) ...[
+                    const SizedBox(height: 12),
+                    const Icon(Icons.warning_amber_rounded,
+                        size: 40, color: AuthColors.error),
+                  ],
+                  if (!s.ended && (s.recording || s.peerRecording)) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                        s.peerRecording
+                            ? '● ${s.peerName} is recording this call'
+                            : '● Recording',
+                        style: const TextStyle(
+                            color: AuthColors.error,
+                            fontWeight: FontWeight.w700)),
+                  ],
                   const Spacer(),
                   if (!s.ended) _controls(),
                   const SizedBox(height: 40),
@@ -141,21 +161,39 @@ class _CallScreenState extends State<CallScreen> {
         ],
       );
     }
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+    final connected = s.state == CallState.connected;
+    return Column(
       children: [
-        _RoundButton(
-            s.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
-            s.muted ? 'Unmute' : 'Mute',
-            s.muted ? HomeColors.navy : HomeColors.muted,
-            s.toggleMute),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _RoundButton(
+                s.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                s.muted ? 'Unmute' : 'Mute',
+                s.muted ? HomeColors.navy : HomeColors.muted,
+                s.toggleMute),
+            _RoundButton(
+                s.held ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                s.held ? 'Resume' : 'Hold',
+                s.held ? HomeColors.navy : HomeColors.muted,
+                connected ? s.toggleHold : null),
+            _RoundButton(
+                Icons.fiber_manual_record_rounded,
+                s.recording
+                    ? 'Stop'
+                    : (s.recordPending ? 'Starting…' : 'Record'),
+                s.recording ? AuthColors.error : HomeColors.muted,
+                connected && !s.recordPending ? s.toggleRecording : null),
+            _RoundButton(
+                Icons.volume_up_rounded,
+                'Speaker',
+                s.speaker ? HomeColors.blue : HomeColors.muted,
+                s.toggleSpeaker),
+          ],
+        ),
+        const SizedBox(height: 22),
         _RoundButton(
             Icons.call_end_rounded, 'End', AuthColors.error, () => s.hangUp()),
-        _RoundButton(
-            Icons.volume_up_rounded,
-            'Speaker',
-            s.speaker ? HomeColors.blue : HomeColors.muted,
-            s.toggleSpeaker),
       ],
     );
   }
@@ -167,7 +205,7 @@ class _RoundButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
-  final VoidCallback onTap;
+  final VoidCallback? onTap; // null: greyed out
 
   @override
   Widget build(BuildContext context) => Column(
@@ -178,7 +216,9 @@ class _RoundButton extends StatelessWidget {
             tooltip: label,
             iconSize: 30,
             padding: const EdgeInsets.all(18),
-            style: IconButton.styleFrom(backgroundColor: color),
+            style: IconButton.styleFrom(
+                backgroundColor: color,
+                disabledBackgroundColor: color.withAlpha(90)),
             icon: Icon(icon, color: Colors.white),
           ),
           const SizedBox(height: 8),

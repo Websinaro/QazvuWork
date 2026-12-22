@@ -18,11 +18,17 @@ class CallSession extends ChangeNotifier {
       {required this.incoming, String? offer})
       : _offer = offer,
         state = incoming ? CallState.incoming : CallState.calling {
-    _timeout = Timer(const Duration(seconds: 35), () => hangUp('No answer'));
-    if (incoming) {
-      _buzz = Timer.periodic(
-          const Duration(seconds: 1), (_) => HapticFeedback.vibrate());
-    }
+    _timeout = Timer(const Duration(seconds: 35), () {
+      warning = !incoming;
+      hangUp(incoming
+          ? 'Missed call'
+          : 'No answer. $peerName may be busy or switched off.');
+    });
+  }
+
+  void _ring() {
+    _buzz = Timer.periodic(
+        const Duration(seconds: 1), (_) => HapticFeedback.vibrate());
   }
 
   final String bookingId, callId, peerName;
@@ -31,13 +37,19 @@ class CallSession extends ChangeNotifier {
 
   CallState state;
   String endReason = 'Call ended';
+  bool warning = false; // ended because the other person could not take it
+  bool held = false;
+  String? peerHold; // 'user' or 'phone' while the other side has us on hold
+  bool recording = false, recordPending = false, peerRecording = false;
   bool muted = false;
   bool speaker = false;
   DateTime? connectedAt;
 
   RTCPeerConnection? _pc;
   MediaStream? _mic;
-  Timer? _timeout, _buzz;
+  MediaStreamTrack? _remote;
+  Timer? _timeout, _buzz, _poll, _recordWait;
+  bool _onPhoneCall = false, _heldForPhone = false;
   bool _remoteSet = false;
   final List<RTCIceCandidate> _remoteQueue = [];
   List<Map<String, dynamic>>? _localQueue = []; // until offer/answer is sent
@@ -72,7 +84,7 @@ class CallSession extends ChangeNotifier {
     }
     _mic = mic;
     // Now that the microphone is allowed, keep it alive in the background.
-    await _backgroundAudio('start');
+    await _invoke<void>('start');
     if (ended) return false;
     final pc = await createPeerConnection({
       'iceServers': config['iceServers'] ?? [],
@@ -85,6 +97,11 @@ class CallSession extends ChangeNotifier {
       return false;
     }
     _pc = pc;
+    pc.onTrack = (event) {
+      if (event.track.kind != 'audio') return;
+      _remote = event.track;
+      _applyAudio();
+    };
     pc.onIceCandidate = (c) {
       if (c.candidate == null || ended) return;
       final data = {
@@ -105,6 +122,8 @@ class CallSession extends ChangeNotifier {
         connectedAt ??= DateTime.now();
         _set(CallState.connected);
         Helper.setSpeakerphoneOn(speaker);
+        _poll ??= Timer.periodic(
+            const Duration(seconds: 2), (_) => _checkPhoneCall());
       } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
         hangUp('Connection lost');
       }
@@ -142,6 +161,12 @@ class CallSession extends ChangeNotifier {
 
   Future<void> accept() async {
     if (state != CallState.incoming) return;
+    final busy = await phoneBusy();
+    if (state != CallState.incoming) return; // ended or tapped twice
+    if (busy) {
+      CallService.warn('You are on another call. End it, then tap Accept.');
+      return;
+    }
     _buzz?.cancel();
     _set(CallState.connecting);
     try {
@@ -191,10 +216,24 @@ class CallSession extends ChangeNotifier {
           } else {
             _remoteQueue.add(candidate);
           }
+        case 'hold':
+          peerHold = j['on'] == true
+              ? (j['reason'] == 'phone' ? 'phone' : 'user')
+              : null;
+          notifyListeners();
+        case 'record':
+          peerRecording = j['on'] == true;
+          // The other phone only records after we confirm we showed this.
+          if (peerRecording) _send('record_ack');
+          notifyListeners();
+        case 'record_ack':
+          await _startRecording();
         case 'end':
+          warning = j['reason'] == 'busy' || j['reason'] == 'unavailable';
           _finish(switch (j['reason']) {
-            'busy' => '$peerName is on another call',
-            'unavailable' => '$peerName is not online right now',
+            'busy' => '$peerName is busy on another call',
+            'unavailable' => '$peerName is switched off or not reachable',
+            'disconnected' => 'Connection lost',
             'declined' => 'Call declined',
             'answered_elsewhere' => 'Answered on another device',
             _ => 'Call ended',
@@ -207,10 +246,93 @@ class CallSession extends ChangeNotifier {
 
   void toggleMute() {
     muted = !muted;
+    _applyAudio();
+    notifyListeners();
+  }
+
+  void _applyAudio() {
     for (final t in _mic?.getAudioTracks() ?? <MediaStreamTrack>[]) {
-      t.enabled = !muted;
+      t.enabled = !muted && !held;
+    }
+    _remote?.enabled = !held;
+    if (recording) {
+      _invoke<void>('muteRecording', {'mic': muted, 'all': held});
+    }
+  }
+
+  void toggleHold() => _setHold(!held, forPhone: false);
+
+  void _setHold(bool on, {required bool forPhone}) {
+    if (ended) return;
+    held = on;
+    _heldForPhone = on && forPhone;
+    _applyAudio();
+    _send('hold', {'on': on, 'reason': forPhone ? 'phone' : 'user'});
+    notifyListeners();
+  }
+
+  /// A normal phone call was answered during this one: hold until it is over.
+  Future<void> _checkPhoneCall() async {
+    final onPhone = await _invoke<String>('audioMode') == 'phone';
+    if (ended || onPhone == _onPhoneCall) return;
+    _onPhoneCall = onPhone;
+    if (onPhone && !held) {
+      _setHold(true, forPhone: true);
+      CallService.warn('Phone call in progress. $peerName is on hold.');
+    } else if (!onPhone && _heldForPhone) {
+      _setHold(false, forPhone: false);
+      await Helper.setSpeakerphoneOn(speaker);
+    }
+  }
+
+  Future<void> toggleRecording() async {
+    if (recording) return _stopRecording();
+    if (state != CallState.connected || recordPending) return;
+    recordPending = true;
+    notifyListeners();
+    _recordWait = Timer(const Duration(seconds: 5), () {
+      recordPending = false;
+      notifyListeners();
+      CallService.warn(
+          'Not recording: could not tell $peerName about it. Try again.');
+    });
+    if (!_send('record', {'on': true})) {
+      _recordWait?.cancel();
+      recordPending = false;
+      notifyListeners();
+      CallService.warn('Not recording: no connection.');
+    }
+  }
+
+  Future<void> _startRecording() async {
+    if (!recordPending || ended) return;
+    _recordWait?.cancel();
+    final ok = await _invoke<bool>('startRecording', {
+      'localId': _mic?.getAudioTracks().firstOrNull?.id,
+      'remoteId': _remote?.id,
+    });
+    recordPending = false;
+    recording = ok == true;
+    if (ended) {
+      if (recording) await _stopRecording();
+      return;
+    }
+    if (recording) {
+      _applyAudio();
+    } else {
+      _send('record', {'on': false});
+      CallService.warn('Could not start recording.');
     }
     notifyListeners();
+  }
+
+  Future<void> _stopRecording() async {
+    if (!recording) return;
+    recording = false;
+    _send('record', {'on': false});
+    notifyListeners();
+    final path = await _invoke<String>('stopRecording');
+    if (path != null) CallService.offerToSave(path, peerName);
   }
 
   Future<void> toggleSpeaker() async {
@@ -232,19 +354,40 @@ class CallSession extends ChangeNotifier {
     state = CallState.ended;
     _timeout?.cancel();
     _buzz?.cancel();
-    _backgroundAudio('stop');
-    _release(_mic, _pc);
+    _poll?.cancel();
+    _recordWait?.cancel();
+    recordPending = false;
+    _teardown();
+    notifyListeners();
+  }
+
+  Future<void> _teardown() async {
+    final mic = _mic, pc = _pc;
     _mic = null;
     _pc = null;
-    notifyListeners();
+    _remote = null;
+    // The recorder must let go of the audio before it is closed.
+    await _stopRecording();
+    await _release(mic, pc);
+    // Unless a new call has started meanwhile.
+    if (!CallService._busy) await _invoke<void>('stop');
   }
 
   static const _native = MethodChannel('qazvuwork/call');
 
-  static Future<void> _backgroundAudio(String method) async {
+  static Future<T?> _invoke<T>(String method, [Object? args]) async {
     try {
-      await _native.invokeMethod<void>(method);
-    } catch (_) {} // the call still works while the app is on screen
+      return await _native.invokeMethod<T>(method, args);
+    } catch (_) {
+      return null; // the call still works without the native extras
+    }
+  }
+
+  /// True while this phone is ringing or talking, in any app. Only meaningful
+  /// when we have no call of our own open.
+  static Future<bool> phoneBusy() async {
+    final mode = await _invoke<String>('audioMode');
+    return mode != null && mode != 'idle';
   }
 
   static Future<void> _release(MediaStream? mic, RTCPeerConnection? pc) async {
@@ -263,10 +406,15 @@ class CallService {
   CallService._();
 
   static final navigatorKey = GlobalKey<NavigatorState>();
+  static final messengerKey = GlobalKey<ScaffoldMessengerState>();
   static CallSession? _current;
+  static bool _starting = false;
 
   static void init() {
     RealtimeService.events.listen(_onFrame);
+    // Lets the server match a reconnected socket to the call in progress.
+    RealtimeService.activeCallId =
+        () => _current?.state == CallState.connected ? _current!.callId : null;
     AuthService.isLoggedIn.addListener(() {
       if (!AuthService.isLoggedIn.value) _current?.hangUp();
     });
@@ -274,26 +422,67 @@ class CallService {
 
   static bool get _busy => _current != null && !_current!.ended;
 
-  /// Starts a call. False if one is already running or we are offline.
-  static bool call(String bookingId, String peerName) {
-    if (_busy || !RealtimeService.connected.value) return false;
-    final session = CallSession._(bookingId, ConnectService.newId(), peerName,
-        incoming: false);
-    _show(session);
-    session._start();
-    return true;
+  static void warn(String message) {
+    HapticFeedback.heavyImpact();
+    messengerKey.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+          content: Text(message), duration: const Duration(seconds: 5)));
+  }
+
+  /// Starts a call. Returns why it could not, or null if it did.
+  static Future<String?> call(String bookingId, String peerName) async {
+    const inApp = 'You are already on a call. End it before calling again.';
+    if (_busy) return inApp;
+    if (_starting) return null; // double tap
+    if (!RealtimeService.connected.value) {
+      return 'No connection. Please try again.';
+    }
+    _starting = true;
+    try {
+      if (await CallSession.phoneBusy()) {
+        return 'You are on another call. End it before calling.';
+      }
+      if (_busy) return inApp; // a call came in while we were checking
+      final session = CallSession._(bookingId, ConnectService.newId(), peerName,
+          incoming: false);
+      _current = session;
+      _show(session);
+      session._start();
+      return null;
+    } finally {
+      _starting = false;
+    }
   }
 
   static void _show(CallSession session) {
-    _current = session;
     navigatorKey.currentState?.push(MaterialPageRoute<void>(
         fullscreenDialog: true, builder: (_) => CallScreen(session: session)));
+  }
+
+  static Future<void> _incoming(CallSession session) async {
+    // _current is set first so that early network candidates are not lost.
+    _current = session;
+    final busy = await CallSession.phoneBusy();
+    if (session.ended) return;
+    if (busy) {
+      session._send('end', {'reason': 'busy'});
+      session._finish('Missed call');
+      warn('Missed call from ${session.peerName}: you were on another call.');
+      return;
+    }
+    session._ring();
+    _show(session);
   }
 
   static void _onFrame(Map<String, dynamic> j) {
     final current = _current;
     if (j['type'] == 'closed') {
-      current?._finish('Connection lost');
+      // Audio does not go through the server, so a talking call carries on
+      // while the socket reconnects.
+      if (current?.state != CallState.connected) {
+        current?._finish('Connection lost');
+      }
       return;
     }
     if (current != null && j['callId'] == current.callId) {
@@ -301,19 +490,62 @@ class CallService {
       if (j['type'] == 'error') current._finish('${j['message']}');
       return;
     }
-    if (j['type'] != 'call' || j['action'] != 'offer') return;
+    if (j['type'] != 'call') return;
+    if (j['action'] == 'missed') {
+      warn('${j['peerName']} tried to call you while you were on a call.');
+      return;
+    }
+    if (j['action'] != 'offer') return;
     final bookingId = j['bookingId'] as String;
     final callId = j['callId'] as String;
+    final peerName = j['peerName'] as String? ?? 'Caller';
     if (_busy) {
       RealtimeService.send({
         'type': 'call',
         'action': 'end',
+        'reason': 'busy',
         'bookingId': bookingId,
         'callId': callId,
       });
+      warn('$peerName tried to call you while you were on a call.');
       return;
     }
-    _show(CallSession._(bookingId, callId, j['peerName'] as String? ?? 'Caller',
+    _incoming(CallSession._(bookingId, callId, peerName,
         incoming: true, offer: j['sdp'] as String));
+  }
+
+  /// Asks whether to keep a finished recording.
+  static Future<void> offerToSave(String path, String peerName) async {
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    final save = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialog) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('Save call recording?'),
+          content: Text('Your call with $peerName was recorded.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Discard')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Save')),
+          ],
+        ),
+      ),
+    );
+    if (save == true) {
+      final where = await CallSession._invoke<String>(
+          'saveRecording', {'path': path});
+      if (where != null) {
+        warn('Saved to $where');
+        return;
+      }
+      warn('Could not save the recording.');
+    }
+    await CallSession._invoke<void>('discardRecording', {'path': path});
   }
 }

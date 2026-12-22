@@ -241,8 +241,9 @@ class _ContactCard extends StatelessWidget {
     if (choice == 'message') {
       await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => ChatScreen(connection: c)));
-    } else if (!CallService.call(c.bookingId, c.name)) {
-      toast(context, 'Cannot call right now. Please try again.');
+    } else {
+      final problem = await CallService.call(c.bookingId, c.name);
+      if (problem != null) CallService.warn(problem);
     }
   }
 }

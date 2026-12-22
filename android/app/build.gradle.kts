@@ -42,3 +42,8 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Call recording reads audio from WebRTC. Same version flutter_webrtc 1.7.0 ships.
+    compileOnly("io.github.webrtc-sdk:android:150.7871.09")
+}
