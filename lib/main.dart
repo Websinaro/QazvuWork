@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'config/config.dart';
 import 'screens/splash_screen.dart';
+import 'services/call_service.dart';
+import 'services/realtime_service.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  RealtimeService.init(); // connects whenever the user is logged in
+  CallService.init(); // shows incoming calls on any page
   runApp(const MyApp());
 }
 
@@ -13,6 +18,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: appName,
+      navigatorKey: CallService.navigatorKey,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),

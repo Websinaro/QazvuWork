@@ -97,14 +97,19 @@ class _SplashScreenState extends State<SplashScreen>
     await minSplash;
     if (!mounted) return;
 
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (_, __, ___) => const HomeScreen(),
-        transitionsBuilder: (_, animation, __, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
+    final home = PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 500),
+      pageBuilder: (_, __, ___) => const HomeScreen(),
+      transitionsBuilder: (_, animation, __, child) =>
+          FadeTransition(opacity: animation, child: child),
     );
+    // An incoming call may already be on top: replace the splash, not the call.
+    final splash = ModalRoute.of(context)!;
+    if (splash.isCurrent) {
+      Navigator.of(context).pushReplacement(home);
+    } else {
+      Navigator.of(context).replace(oldRoute: splash, newRoute: home);
+    }
   }
 
   @override

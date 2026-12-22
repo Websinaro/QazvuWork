@@ -78,7 +78,13 @@ class AuthService {
       }
 
       if (refresh != null && onRefresh != null) {
-        final tokens = await onRefresh!(refresh);
+        final AuthTokens? tokens;
+        try {
+          tokens = await onRefresh!(refresh);
+        } catch (_) {
+          _accessToken = null; // offline: keep the login, retry later
+          return;
+        }
         if (tokens != null) {
           await signIn(
             accessToken: tokens.accessToken,

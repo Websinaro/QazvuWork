@@ -29,6 +29,9 @@ class ApiConfig {
   static const String banner = '/home/banner';
   static const String unread = '/notifications/unread-count';
   static const String terms = '/terms';
+  static const String connections = '/connections';
+  static const String callConfig = '/calls/config';
+  static const String socket = '/ws';
 
   static const Duration timeout = Duration(seconds: 15);
   static const Duration uploadTimeout = Duration(seconds: 45);

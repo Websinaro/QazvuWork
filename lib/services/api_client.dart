@@ -25,16 +25,21 @@ class ApiClient {
 
   static final http.Client _client = _createClient();
 
-  static http.Client _createClient() {
+  static http.Client _createClient() => IOClient(newHttpClient());
+
+  /// Same pinning rules for HTTPS and the WebSocket.
+  static HttpClient newHttpClient() {
     SecurityContext? context;
     if (ApiConfig.pinnedCa.isNotEmpty) {
       context = SecurityContext(withTrustedRoots: false)
         ..setTrustedCertificatesBytes(base64Decode(ApiConfig.pinnedCa));
     }
-    return IOClient(
-      HttpClient(context: context)..connectionTimeout = ApiConfig.timeout,
-    );
+    return HttpClient(context: context)..connectionTimeout = ApiConfig.timeout;
   }
+
+  /// wss:// address of the realtime endpoint (never plain ws://).
+  static String socketUrl(String path) =>
+      _uri(path).replace(scheme: 'wss').toString();
 
   static Uri _uri(String path) {
     final base = Uri.parse(ApiConfig.baseUrl);
