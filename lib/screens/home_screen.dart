@@ -22,7 +22,9 @@ class _HomeScreenState extends State<HomeScreen> {
       case 1:
         return const ConnectScreen();
       case 2:
-        return const BookingScreen();
+        return BookingScreen(
+          onOpenTab: (i) => setState(() => _selectedIndex = i),
+        );
       case 3:
         return const ProfileScreen();
       default:

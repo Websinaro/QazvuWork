@@ -19,6 +19,7 @@ Optional pinning: `--dart-define=API_CA_PEM_B64=<base64 of CA PEM>`
 | GET /orders (auth) | | items: id, service, status (pending/accepted/completed/cancelled), scheduledAt, address, price, workerName or customerName |
 | POST /orders/:id/cancel (customer) | | order |
 | POST /orders/:id/status (worker) | status: accepted/declined/completed | order |
+| POST /orders/:id/tracking (worker, accepted only) | enabled (bool) | order |
 | GET/POST /tickets, GET /tickets/:id, POST /tickets/:id/messages (auth) | subject, message / text | tickets with messages: from (user/support), text, at |
 | GET /support | | phone, email, hours |
 | GET /services | | items: name, icon, color "#RRGGBB", keywords, featured |
@@ -41,6 +42,17 @@ Close with code 4001 for a missing, invalid or expired token. Server replies `{t
 | call (during) | action hold (on, reason user/phone), record (on), record_ack; end may carry reason "busy" | forwarded to the other side; "missed" (peerName) to someone who is already on a call |
 | auth (reconnect) | callId of the call still in progress | server reattaches it; a talking call is kept for 30 s after a socket drop, else "end" |
 | error | | type "error", message, clientId?, callId? |
+
+## Booking page
+Optional fields on each `/orders` item. The app hides what is missing.
+- `createdAt`, `acceptedAt`, `completedAt`, `cancelledAt` (ISO 8601)
+- `cancelledBy` (`worker`/`customer`): `worker` shows as "Rejected"
+- `trade`, `rating`, `jobsDone` of the worker (customer's view only)
+- `trackingEnabled` (bool): `true` shows "Track worker" to the customer; present
+  (true or false) shows the worker the on/off switch. Reset it when the job ends.
+
+On any booking change, send `{type:"booking", bookingId}` over `/ws` to both
+parties. Without it the app still refreshes every 20 s while the page is open.
 
 ## Privacy rules the real backend must enforce
 - Check on **every** request and frame that the user is one of the two parties of the booking.

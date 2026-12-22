@@ -52,6 +52,11 @@ class ProfileService {
       Backend.call('/orders/$id/status',
           method: 'POST', body: {'status': status});
 
+  /// Worker only: allow or stop the customer tracking this booking.
+  static Future<void> setTracking(String id, bool enabled) =>
+      Backend.call('/orders/$id/tracking',
+          method: 'POST', body: {'enabled': enabled});
+
   static Future<List<Ticket>> tickets() async =>
       Backend.items(await Backend.call('/tickets'))
           .map(Ticket.fromJson)

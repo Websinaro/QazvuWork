@@ -327,7 +327,7 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = switch (status) {
       'completed' || 'closed' => HomeColors.green,
-      'cancelled' => AuthColors.error,
+      'cancelled' || 'declined' => AuthColors.error,
       'accepted' => HomeColors.blue,
       _ => const Color(0xFFE08A00),
     };
@@ -335,7 +335,10 @@ class StatusChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
           color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-      child: Text(status[0].toUpperCase() + status.substring(1),
+      child: Text(
+          status == 'declined'
+              ? 'Rejected'
+              : status[0].toUpperCase() + status.substring(1),
           style: TextStyle(color: c, fontSize: 12.5, fontWeight: FontWeight.w700)),
     );
   }

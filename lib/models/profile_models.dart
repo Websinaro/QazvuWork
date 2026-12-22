@@ -43,7 +43,17 @@ class Order {
         scheduledAt = _date(j['scheduledAt']),
         address = j['address'] as String? ?? '',
         price = (j['price'] as num?)?.toInt(),
-        person = (j['workerName'] ?? j['customerName']) as String?;
+        person = (j['workerName'] ?? j['customerName']) as String?,
+        asWorker = j['customerName'] != null,
+        trade = j['trade'] as String?,
+        rating = (j['rating'] as num?)?.toDouble(),
+        jobsDone = (j['jobsDone'] as num?)?.toInt(),
+        createdAt = _date(j['createdAt']),
+        acceptedAt = _date(j['acceptedAt']),
+        completedAt = _date(j['completedAt']),
+        cancelledAt = _date(j['cancelledAt']),
+        rejected = j['status'] == 'declined' || j['cancelledBy'] == 'worker',
+        trackingEnabled = j['trackingEnabled'] as bool?;
 
   final String id, service, status, address;
   final DateTime? scheduledAt;
@@ -51,6 +61,19 @@ class Order {
 
   /// The worker (for customers) or the customer (for workers).
   final String? person;
+
+  /// True when the logged-in user is the worker of this booking.
+  final bool asWorker;
+
+  // Everything below is optional: null if the server does not send it.
+  final String? trade;
+  final double? rating;
+  final int? jobsDone;
+  final DateTime? createdAt, acceptedAt, completedAt, cancelledAt;
+  final bool rejected;
+
+  /// Whether the worker allows the customer to track them.
+  final bool? trackingEnabled;
 }
 
 class TicketMessage {
