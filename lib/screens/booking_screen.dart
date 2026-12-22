@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../components/auth_widgets.dart';
+import '../components/auth_widgets.dart' show AuthColors;
 import '../models/profile_models.dart';
 import '../services/auth_service.dart';
 import '../services/profile_service.dart';
