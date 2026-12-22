@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../components/auth_widgets.dart';
 import '../../services/call_service.dart';
+import '../../services/tune_service.dart';
 import '../../theme/background_linear_gradient.dart';
 import '../home/home_ui.dart';
 
@@ -26,7 +27,9 @@ class _CallScreenState extends State<CallScreen> {
     super.initState();
     s.addListener(_changed);
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (s.state == CallState.connected) setState(() {});
+      if (s.state == CallState.connected || s.state == CallState.queued) {
+        setState(() {});
+      }
     });
     _changed();
   }
@@ -34,7 +37,7 @@ class _CallScreenState extends State<CallScreen> {
   void _changed() {
     if (!mounted) return;
     if (s.ended && _close == null) {
-      _close = Timer(Duration(milliseconds: s.warning ? 3500 : 1500), () {
+      _close = Timer(Duration(milliseconds: s.warning ? 6000 : 1500), () {
         if (!mounted) return;
         final route = ModalRoute.of(context);
         if (route != null) Navigator.of(context).removeRoute(route);
@@ -48,12 +51,16 @@ class _CallScreenState extends State<CallScreen> {
     s.removeListener(_changed);
     _tick?.cancel();
     _close?.cancel();
+    TuneService.stop();
     s.hangUp(); // never leave the microphone open behind a closed screen
     super.dispose();
   }
 
   String get _status {
     switch (s.state) {
+      case CallState.queued:
+        final left = s.startsAt!.difference(DateTime.now()).inSeconds;
+        return 'Network is busy. Your call starts in ${left < 0 ? 0 : left + 1} s';
       case CallState.calling:
         return 'Calling…';
       case CallState.ringing:

@@ -6,7 +6,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -26,6 +28,7 @@ object CallBridge {
     private var engine: FlutterEngine? = null
     private var callActive = false
     private var recorder: CallRecorder? = null
+    private var player: MediaPlayer? = null
     private val unsaved = mutableSetOf<String>() // recordings waiting for Save/Discard
     private val main = Handler(Looper.getMainLooper())
 
@@ -36,7 +39,34 @@ object CallBridge {
 
     fun forgetEngine(context: Context) {
         context.stopService(Intent(context, CallAudioService::class.java))
+        stopTune()
         engine = null
+    }
+
+    private fun stopTune() {
+        player?.release()
+        player = null
+    }
+
+    private fun playTune(path: String, loop: Boolean) {
+        stopTune()
+        val next = MediaPlayer()
+        try {
+            next.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            next.setDataSource(path)
+            next.isLooping = loop
+            next.setOnCompletionListener { if (player === it) stopTune() }
+            next.prepare() // small local file
+            next.start()
+            player = next
+        } catch (e: Exception) {
+            next.release()
+        }
     }
 
     fun attach(app: Context, flutterEngine: FlutterEngine) {
@@ -75,6 +105,15 @@ object CallBridge {
                         result.success(path)
                     }
                     "saveRecording" -> save(app, call.argument("path"), result)
+                    "tuneDir" -> result.success(File(app.cacheDir, "tunes").apply { mkdirs() }.path)
+                    "playTune" -> {
+                        call.argument<String>("path")?.let { playTune(it, call.argument<Boolean>("loop") == true) }
+                        result.success(null)
+                    }
+                    "stopTune" -> {
+                        stopTune()
+                        result.success(null)
+                    }
                     "discardRecording" -> {
                         call.argument<String>("path")?.let {
                             File(it).delete()

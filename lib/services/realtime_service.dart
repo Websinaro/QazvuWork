@@ -152,7 +152,9 @@ class RealtimeService {
     _retry?.cancel();
     if (!AuthService.isLoggedIn.value) return;
     final seconds = min(30, 1 << min(_attempt++, 5));
-    _retry = Timer(Duration(seconds: seconds), _connect);
+    // Random share of the wait, so phones do not all reconnect at once.
+    final ms = seconds * 500 + Random().nextInt(seconds * 500 + 1);
+    _retry = Timer(Duration(milliseconds: ms), _connect);
   }
 
   /// False when there is no live connection.

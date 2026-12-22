@@ -6,10 +6,12 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../screens/connect/call_screen.dart';
 import 'auth_service.dart';
+import 'call_quality.dart';
 import 'connect_service.dart';
 import 'realtime_service.dart';
+import 'tune_service.dart';
 
-enum CallState { calling, ringing, incoming, connecting, connected, ended }
+enum CallState { queued, calling, ringing, incoming, connecting, connected, ended }
 
 /// One voice call. Audio goes phone to phone (or through TURN) encrypted with
 /// DTLS-SRTP; our server only passes the setup messages.
@@ -18,12 +20,49 @@ class CallSession extends ChangeNotifier {
       {required this.incoming, String? offer})
       : _offer = offer,
         state = incoming ? CallState.incoming : CallState.calling {
+    _armTimeout();
+  }
+
+  void _armTimeout() {
+    _timeout?.cancel();
     _timeout = Timer(const Duration(seconds: 35), () {
       warning = !incoming;
       hangUp(incoming
           ? 'Missed call'
-          : 'No answer. $peerName may be busy or switched off.');
+          : 'No answer. $peerName may be busy or switched off.',
+          incoming ? null : 'no_answer');
     });
+  }
+
+  /// Waits for this call's turn. False if the call ended instead.
+  Future<bool> _waitForSlot() async {
+    final slot = await TuneService.admit(bookingId);
+    if (ended) return false;
+    final retry = slot.retryAfter;
+    if (retry != null) {
+      warning = true;
+      _finish(
+          'Network is very busy. Try again in ${retry.inSeconds} seconds.',
+          'network_busy');
+      return false;
+    }
+    _ticket = slot.ticket;
+    if (slot.wait <= Duration.zero) return true;
+    _timeout?.cancel();
+    startsAt = DateTime.now().add(slot.wait);
+    _set(CallState.queued);
+    TuneService.play('queued');
+    await Future<void>.delayed(slot.wait);
+    if (ended) return false;
+    TuneService.stop();
+    if (await phoneBusy()) {
+      _finish('You are on another call');
+      return false;
+    }
+    if (ended) return false;
+    _armTimeout();
+    _set(CallState.calling);
+    return true;
   }
 
   void _ring() {
@@ -41,11 +80,14 @@ class CallSession extends ChangeNotifier {
   bool held = false;
   String? peerHold; // 'user' or 'phone' while the other side has us on hold
   bool recording = false, recordPending = false, peerRecording = false;
+  DateTime? startsAt; // while waiting for our turn on a busy network
+  String? _ticket; // proves to the main server that we waited our turn
   bool muted = false;
   bool speaker = false;
   DateTime? connectedAt;
 
   RTCPeerConnection? _pc;
+  final CallQuality _quality = CallQuality();
   MediaStream? _mic;
   MediaStreamTrack? _remote;
   Timer? _timeout, _buzz, _poll, _recordWait;
@@ -88,8 +130,9 @@ class CallSession extends ChangeNotifier {
     if (ended) return false;
     final pc = await createPeerConnection({
       'iceServers': config['iceServers'] ?? [],
-      // Hide IP addresses from the other person unless the server opts out.
-      'iceTransportPolicy': config['relayOnly'] == false ? 'all' : 'relay',
+      // 'all': try direct (STUN) first, use TURN if that cannot connect.
+      // A server that sends relayOnly:true still forces TURN.
+      'iceTransportPolicy': config['relayOnly'] == true ? 'relay' : 'all',
       'sdpSemantics': 'unified-plan',
     });
     if (ended) {
@@ -122,8 +165,10 @@ class CallSession extends ChangeNotifier {
         connectedAt ??= DateTime.now();
         _set(CallState.connected);
         Helper.setSpeakerphoneOn(speaker);
-        _poll ??= Timer.periodic(
-            const Duration(seconds: 2), (_) => _checkPhoneCall());
+        _poll ??= Timer.periodic(const Duration(seconds: 2), (_) {
+          _checkPhoneCall();
+          _quality.adjust(pc);
+        });
       } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
         hangUp('Connection lost');
       }
@@ -144,12 +189,17 @@ class CallSession extends ChangeNotifier {
 
   Future<void> _start() async {
     try {
+      TuneService.sync();
+      if (!await _waitForSlot()) return;
       if (!await _prepare()) return;
       final offer = await _pc!.createOffer();
       if (ended) return;
       await _pc!.setLocalDescription(offer);
       if (ended) return;
-      if (!_send('offer', {'sdp': offer.sdp})) {
+      if (!_send('offer', {
+        'sdp': offer.sdp,
+        if (_ticket != null) 'ticket': _ticket,
+      })) {
         hangUp('No connection');
         return;
       }
@@ -200,9 +250,13 @@ class CallSession extends ChangeNotifier {
     try {
       switch (j['action']) {
         case 'ringing':
-          if (state == CallState.calling) _set(CallState.ringing);
+          if (state == CallState.calling) {
+            _set(CallState.ringing);
+            TuneService.play('ringback', loop: true);
+          }
         case 'answer':
           if (incoming || _pc == null) return;
+          TuneService.stop();
           _set(CallState.connecting);
           await _pc!.setRemoteDescription(
               RTCSessionDescription(j['sdp'] as String, 'answer'));
@@ -229,15 +283,24 @@ class CallSession extends ChangeNotifier {
         case 'record_ack':
           await _startRecording();
         case 'end':
-          warning = j['reason'] == 'busy' || j['reason'] == 'unavailable';
-          _finish(switch (j['reason']) {
+          final reason = j['reason'];
+          final tune = switch (reason) {
+            'busy' => 'busy',
+            'unavailable' => 'unavailable',
+            'overloaded' => 'network_busy',
+            _ => null,
+          };
+          warning = tune != null;
+          _finish(switch (reason) {
+            'overloaded' =>
+              'Network is very busy. Try again in ${j['retryAfter'] ?? 30} seconds.',
             'busy' => '$peerName is busy on another call',
             'unavailable' => '$peerName is switched off or not reachable',
             'disconnected' => 'Connection lost',
             'declined' => 'Call declined',
             'answered_elsewhere' => 'Answered on another device',
             _ => 'Call ended',
-          });
+          }, tune);
       }
     } catch (_) {
       hangUp('Call failed');
@@ -342,13 +405,13 @@ class CallSession extends ChangeNotifier {
   }
 
   /// Ends the call and tells the other side.
-  void hangUp([String reason = 'Call ended']) {
+  void hangUp([String reason = 'Call ended', String? tune]) {
     if (ended) return;
     _send('end');
-    _finish(reason);
+    _finish(reason, tune);
   }
 
-  void _finish(String reason) {
+  void _finish(String reason, [String? tune]) {
     if (ended) return;
     endReason = reason;
     state = CallState.ended;
@@ -357,6 +420,8 @@ class CallSession extends ChangeNotifier {
     _poll?.cancel();
     _recordWait?.cancel();
     recordPending = false;
+    TuneService.stop();
+    if (tune != null) TuneService.play(tune);
     _teardown();
     notifyListeners();
   }
@@ -480,7 +545,8 @@ class CallService {
     if (j['type'] == 'closed') {
       // Audio does not go through the server, so a talking call carries on
       // while the socket reconnects.
-      if (current?.state != CallState.connected) {
+      if (current?.state != CallState.connected &&
+          current?.state != CallState.queued) {
         current?._finish('Connection lost');
       }
       return;

@@ -3,11 +3,13 @@ import 'config/config.dart';
 import 'screens/splash_screen.dart';
 import 'services/call_service.dart';
 import 'services/realtime_service.dart';
+import 'services/tune_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   RealtimeService.init(); // connects whenever the user is logged in
   CallService.init(); // shows incoming calls on any page
+  TuneService.sync(); // fetch call tones in the background
   runApp(const MyApp());
 }
 
