@@ -1,14 +1,14 @@
-const String appName = "QazvuWork";
+const String appName = 'QazvuWork';
 
 /// Backend settings. Change the base URL per build with:
 ///   flutter build apk --dart-define=API_BASE_URL=https://api.yourdomain.com
 class ApiConfig {
   ApiConfig._();
 
-  /// Set at build time; there is deliberately no default server.
+  /// Defaults to Render if no `--dart-define=API_BASE_URL` is provided.
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    
+    defaultValue: 'https://qazvuworkbackend.onrender.com',
   );
 
   /// Optional: base64 of your CA certificate (PEM). When set, only servers
