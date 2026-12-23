@@ -35,6 +35,27 @@ class Address {
   final bool isDefault;
 }
 
+class Bill {
+  Bill.fromJson(Map<String, dynamic> j)
+      : distanceKm = (j['distanceKm'] as num?)?.toDouble() ?? 0,
+        distanceAuto = j['distanceAuto'] == true,
+        travel = (j['travel'] as num?)?.toInt() ?? 0,
+        labour = (j['labour'] as num?)?.toInt() ?? 0,
+        parts = [
+          for (final p in (j['parts'] as List? ?? const []))
+            (p['name'] as String, (p['price'] as num).toInt())
+        ],
+        other = (j['other'] as num?)?.toInt() ?? 0,
+        otherNote = j['otherNote'] as String?,
+        total = (j['total'] as num).toInt();
+
+  final double distanceKm;
+  final bool distanceAuto;
+  final int travel, labour, other, total;
+  final List<(String, int)> parts;
+  final String? otherNote;
+}
+
 class Order {
   Order.fromJson(Map<String, dynamic> j)
       : id = j['id'].toString(),
@@ -53,7 +74,24 @@ class Order {
         completedAt = _date(j['completedAt']),
         cancelledAt = _date(j['cancelledAt']),
         rejected = j['status'] == 'declined' || j['cancelledBy'] == 'worker',
-        trackingEnabled = j['trackingEnabled'] as bool?;
+        trackingEnabled = j['trackingEnabled'] as bool?,
+        issue = j['issue'] as String?,
+        emergency = j['emergency'] == true,
+        landmark = j['landmark'] as String?,
+        lat = (j['lat'] as num?)?.toDouble(),
+        lng = (j['lng'] as num?)?.toDouble(),
+        stage = j['status'] == 'accepted' ? j['stage'] as String? : null,
+        onTheWayAt = _date(j['onTheWayAt']),
+        arrivedAt = _date(j['arrivedAt']),
+        nextVisitAt = _date(j['nextVisitAt']),
+        visitNote = j['visitNote'] as String?,
+        completionOtp = j['completionOtp'] as String?,
+        distanceKm = (j['distanceKm'] as num?)?.toDouble(),
+        ratePer10Km = (j['ratePer10Km'] as num?)?.toInt(),
+        paymentStatus = j['paymentStatus'] as String?,
+        bill = j['bill'] == null
+            ? null
+            : Bill.fromJson(j['bill'] as Map<String, dynamic>);
 
   final String id, service, status, address;
   final DateTime? scheduledAt;
@@ -74,6 +112,27 @@ class Order {
 
   /// Whether the worker allows the customer to track them.
   final bool? trackingEnabled;
+
+  final String? issue, landmark, visitNote;
+  final bool emergency;
+
+  /// Exact spot. The worker receives it only while the job is accepted.
+  final double? lat, lng;
+
+  /// Accepted job: null, on_the_way, arrived, more_days, otp or billing.
+  final String? stage;
+  final DateTime? onTheWayAt, arrivedAt, nextVisitAt;
+
+  /// Sent only to the customer, while the worker is asking for it.
+  final String? completionOtp;
+
+  /// Sent to the worker for billing.
+  final double? distanceKm;
+  final int? ratePer10Km;
+  final Bill? bill;
+
+  /// null (no online payment), due or paid.
+  final String? paymentStatus;
 }
 
 class TicketMessage {

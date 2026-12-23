@@ -13,7 +13,8 @@ class OrdersPage extends StatelessWidget {
         title: 'My orders',
         children: [
           LoadView<List<Order>>(
-            load: ProfileService.orders,
+            load: () async =>
+                (await ProfileService.orders()).where((o) => !o.asWorker).toList(),
             builder: (context, orders, reload) => orders.isEmpty
                 ? const EmptyState(Icons.receipt_long_rounded, 'No orders yet')
                 : Column(children: [

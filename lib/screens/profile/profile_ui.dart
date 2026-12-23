@@ -336,9 +336,14 @@ class StatusChip extends StatelessWidget {
       decoration: BoxDecoration(
           color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
       child: Text(
-          status == 'declined'
-              ? 'Rejected'
-              : status[0].toUpperCase() + status.substring(1),
+          switch (status) {
+            'declined' => 'Rejected',
+            'on_the_way' => 'On the way',
+            'more_days' => 'More days',
+            'otp' => 'Confirm code',
+            'billing' => 'Billing',
+            _ => status[0].toUpperCase() + status.substring(1),
+          },
           style: TextStyle(color: c, fontSize: 12.5, fontWeight: FontWeight.w700)),
     );
   }

@@ -75,11 +75,21 @@ class Backend {
     required String workerId,
     required String addressId,
     required DateTime at,
+    required String issue,
+    required bool emergency,
+    required double lat,
+    required double lng,
+    String landmark = '',
   }) =>
       call('/orders', method: 'POST', body: {
         'workerId': workerId,
         'addressId': addressId,
         'scheduledAt': at.toUtc().toIso8601String(),
+        'issue': issue,
+        'emergency': emergency,
+        'lat': lat,
+        'lng': lng,
+        if (landmark.isNotEmpty) 'landmark': landmark,
       });
 
   static Future<Map<String, dynamic>> banner() => call(ApiConfig.banner);

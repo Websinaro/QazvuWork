@@ -57,6 +57,61 @@ class ProfileService {
       Backend.call('/orders/$id/tracking',
           method: 'POST', body: {'enabled': enabled});
 
+  /// Worker only. [stage]: on_the_way, arrived or more_days.
+  static Future<void> setStage(String id, String stage,
+          {DateTime? nextVisit, String note = ''}) =>
+      Backend.call('/orders/$id/stage', method: 'POST', body: {
+        'stage': stage,
+        if (nextVisit != null)
+          'nextVisitAt': nextVisit.toUtc().toIso8601String(),
+        if (note.isNotEmpty) 'note': note,
+      });
+
+  /// Worker accepts; the position is only used for the travel charge.
+  static Future<void> accept(String id, {double? lat, double? lng}) =>
+      Backend.call('/orders/$id/status', method: 'POST', body: {
+        'status': 'accepted',
+        if (lat != null && lng != null) 'lat': lat,
+        if (lat != null && lng != null) 'lng': lng,
+      });
+
+  /// Work is done: the server shows a code to the customer.
+  static Future<void> finishJob(String id) =>
+      Backend.call('/orders/$id/finish', method: 'POST', body: const {});
+
+  static Future<void> verifyOtp(String id, String code) =>
+      Backend.call('/orders/$id/otp', method: 'POST', body: {'code': code});
+
+  static Future<void> submitBill(
+    String id, {
+    required int labour,
+    required List<Map<String, Object>> parts,
+    required int other,
+    String otherNote = '',
+    double? distanceKm,
+  }) =>
+      Backend.call('/orders/$id/bill', method: 'POST', body: {
+        'labour': labour,
+        'parts': parts,
+        'other': other,
+        if (otherNote.isNotEmpty) 'otherNote': otherNote,
+        if (distanceKm != null) 'distanceKm': distanceKm,
+      });
+
+  /// Worker: create (or re-read) the QR for a billed job.
+  static Future<Map<String, dynamic>> createPayment(String id) =>
+      Backend.call('/orders/$id/payment', method: 'POST', body: const {});
+
+  static Future<Map<String, dynamic>> payment(String id) =>
+      Backend.call('/orders/$id/payment');
+
+  static Future<Map<String, dynamic>> payoutAccount() =>
+      Backend.call('/payout-account');
+
+  static Future<Map<String, dynamic>> savePayoutAccount(
+          Map<String, dynamic> body) =>
+      Backend.call('/payout-account', method: 'POST', body: body);
+
   static Future<List<Ticket>> tickets() async =>
       Backend.items(await Backend.call('/tickets'))
           .map(Ticket.fromJson)

@@ -10,11 +10,15 @@ class LocationResult {
     this.longitude,
     this.label,
     this.postalCode,
+    this.accuracy,
   });
 
   final LocationStatus status;
   final double? latitude;
   final double? longitude;
+
+  /// Estimated GPS error in metres.
+  final double? accuracy;
 
   /// Human readable address of the detected position (may be null).
   final String? label;
@@ -79,6 +83,7 @@ class LocationService {
         LocationStatus.ok,
         latitude: position.latitude,
         longitude: position.longitude,
+        accuracy: position.accuracy,
         label: label,
         postalCode: postal,
       );

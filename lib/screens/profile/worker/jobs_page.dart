@@ -3,6 +3,7 @@ import 'package:my_chat_app/components/auth_widgets.dart';
 import 'package:my_chat_app/models/profile_models.dart';
 import 'package:my_chat_app/screens/home/home_ui.dart';
 import 'package:my_chat_app/services/profile_service.dart';
+import '../../booking/job_flow.dart';
 import '../profile_ui.dart';
 
 class JobsPage extends StatelessWidget {
@@ -14,7 +15,8 @@ class JobsPage extends StatelessWidget {
         children: [
           LoadView<List<Order>>(
             load: ProfileService.orders,
-            builder: (context, jobs, reload) {
+            builder: (context, all, reload) {
+              final jobs = all.where((o) => o.asWorker).toList();
               Future<void> set(Order o, String status) async {
                 if (await guarded(context, () => ProfileService.setOrderStatus(o.id, status))) await reload();
               }
@@ -42,13 +44,13 @@ class JobsPage extends StatelessWidget {
                           TextButton(
                               onPressed: () => set(o, 'declined'),
                               child: const Text('Decline', style: TextStyle(color: AuthColors.error))),
-                          FilledButton(onPressed: () => set(o, 'accepted'), child: const Text('Accept')),
+                          FilledButton(onPressed: () async {
+                              if (await guarded(context, () => acceptJob(context, o.id))) await reload();
+                            }, child: const Text('Accept')),
                         ]),
                       if (o.status == 'accepted')
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton(onPressed: () => set(o, 'completed'), child: const Text('Mark completed')),
-                        ),
+                        const Text('Finish this job from the Booking tab.',
+                            style: TextStyle(color: HomeColors.muted)),
                     ]),
                   ),
               ]);

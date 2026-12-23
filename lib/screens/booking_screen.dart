@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../components/auth_widgets.dart' show AuthColors;
 import '../models/profile_models.dart';
@@ -8,6 +9,10 @@ import '../services/auth_service.dart';
 import '../services/profile_service.dart';
 import '../services/realtime_service.dart';
 import '../theme/background_linear_gradient.dart';
+import 'booking/job_flow.dart';
+import 'booking/location_screen.dart';
+import 'booking/payment_screen.dart';
+import 'booking/payout_account_screen.dart';
 import 'home/home_ui.dart';
 import 'profile/profile_ui.dart';
 
@@ -17,6 +22,9 @@ class BookingScreen extends StatelessWidget {
   const BookingScreen({super.key, required this.onOpenTab});
 
   final ValueChanged<int> onOpenTab;
+
+  /// Which section a worker sees. Set true after they book someone.
+  static bool showMyBookings = false;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +72,7 @@ class _BookingListState extends State<_BookingList>
   final Set<String> _busy = {}; // bookings with an action in progress
   StreamSubscription<Map<String, dynamic>>? _sub;
   Timer? _poll;
+  bool _isWorker = false;
 
   @override
   void initState() {
@@ -82,6 +91,16 @@ class _BookingListState extends State<_BookingList>
       }
     });
     _load();
+    _loadRole();
+  }
+
+  Future<void> _loadRole() async {
+    try {
+      final p = await ProfileService.profile();
+      if (mounted) setState(() => _isWorker = p.isWorker);
+    } catch (_) {
+      // Sections still appear once a customer booking is loaded.
+    }
   }
 
   @override
@@ -132,21 +151,116 @@ class _BookingListState extends State<_BookingList>
     if (mounted) setState(() => _busy.remove(o.id));
   }
 
+  Future<void> _openBill(Order o) async {
+    await Navigator.of(context, rootNavigator: true)
+        .push(MaterialPageRoute<void>(builder: (_) => BillScreen(o)));
+    if (mounted) await _load();
+  }
+
+  Future<void> _openPayment(Order o) async {
+    await Navigator.of(context, rootNavigator: true)
+        .push(MaterialPageRoute<void>(builder: (_) => PaymentScreen(o.id)));
+    if (mounted) await _load();
+  }
+
+  /// Code from the customer first, then the bill.
+  Future<void> _enterCode(Order o) async {
+    if (!await askCompletionCode(context, o.id) || !mounted) {
+      if (mounted) await _load();
+      return;
+    }
+    // Fetch again: the distance comes with the billing stage.
+    try {
+      final orders = await ProfileService.orders();
+      if (!mounted) return;
+      setState(() => _orders = orders);
+      await _openBill(orders.firstWhere((x) => x.id == o.id));
+    } catch (e) {
+      if (mounted) toast(context, errorText(e));
+    }
+  }
+
+  Future<void> _finish(Order o) async {
+    await _act(o, () => ProfileService.finishJob(o.id),
+        confirm: 'Is the work finished? The customer will get a code.');
+    if (!mounted) return;
+    for (final x in _orders ?? const <Order>[]) {
+      if (x.id == o.id && x.stage == 'otp') {
+        await _enterCode(x);
+        return;
+      }
+    }
+  }
+
   /// A rejection stays on top for a day so the customer notices it.
   bool _isLive(Order o) {
+    if (o.paymentStatus == 'due') return true;
     if (o.status == 'pending' || o.status == 'accepted') return true;
-    final at = o.cancelledAt;
-    return o.rejected &&
-        !o.asWorker &&
+    // So does a new bill, on both sides.
+    final at = o.bill != null ? o.completedAt : o.cancelledAt;
+    return (o.bill != null || (o.rejected && !o.asWorker)) &&
         at != null &&
         DateTime.now().difference(at) < const Duration(hours: 24);
+  }
+
+  Future<void> _needMoreDays(Order o) async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      helpText: 'Next visit date',
+      initialDate: now.add(const Duration(days: 1)),
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 60)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+        context: context,
+        helpText: 'Next visit time',
+        initialTime: const TimeOfDay(hour: 10, minute: 0));
+    if (time == null || !mounted) return;
+    var note = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Why more days?'),
+        content: TextField(
+          maxLength: 200,
+          maxLines: 2,
+          onChanged: (v) => note = v,
+          decoration: const InputDecoration(hintText: 'Optional'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Send')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final next =
+        DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    await _act(
+        o,
+        () => ProfileService.setStage(o.id, 'more_days',
+            nextVisit: next, note: note.trim()));
   }
 
   @override
   Widget build(BuildContext context) {
     final orders = _orders;
-    final live = (orders ?? const <Order>[]).where(_isLive).toList()
+    final all = orders ?? const <Order>[];
+    final sections = _isWorker || all.any((o) => o.asWorker);
+    final mine = BookingScreen.showMyBookings;
+    final shown =
+        sections ? all.where((o) => o.asWorker != mine).toList() : all;
+    final requests =
+        all.where((o) => o.asWorker && o.status == 'pending').length;
+    final live = shown.where(_isLive).toList()
       ..sort((a, b) {
+        if (a.emergency != b.emergency) return a.emergency ? -1 : 1;
         int rank(Order o) => switch (o.status) {
               'accepted' => 0,
               'pending' => 1,
@@ -157,8 +271,7 @@ class _BookingListState extends State<_BookingList>
         return (a.scheduledAt ?? DateTime(9999))
             .compareTo(b.scheduledAt ?? DateTime(9999));
       });
-    final previous =
-        (orders ?? const <Order>[]).where((o) => !_isLive(o)).toList();
+    final previous = shown.where((o) => !_isLive(o)).toList();
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -173,6 +286,35 @@ class _BookingListState extends State<_BookingList>
                   fontSize: 28,
                   fontWeight: FontWeight.w800)),
           const SizedBox(height: 20),
+          if (sections) ...[
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: Text(requests > 0
+                      ? 'My customers ($requests)'
+                      : 'My customers'),
+                ),
+                const ButtonSegment(value: true, label: Text('My bookings')),
+              ],
+              selected: {mine},
+              onSelectionChanged: (s) =>
+                  setState(() => BookingScreen.showMyBookings = s.first),
+            ),
+            const SizedBox(height: 18),
+          ],
+          if (sections && !mine)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => Navigator.of(context, rootNavigator: true)
+                    .push(MaterialPageRoute<void>(
+                        builder: (_) => const PayoutAccountScreen())),
+                icon: const Icon(Icons.account_balance_wallet_rounded),
+                label: const Text('Payout details'),
+              ),
+            ),
           if (orders == null && _failed)
             Center(
               child: TextButton.icon(
@@ -191,16 +333,22 @@ class _BookingListState extends State<_BookingList>
                     "Couldn't update. Showing the last details we received.",
                     style: TextStyle(color: AuthColors.error)),
               ),
-            const SectionHeader(title: 'Live bookings'),
+            SectionHeader(
+                title: sections && !mine ? 'Current jobs' : 'Live bookings'),
             const SizedBox(height: 12),
             if (live.isEmpty) ...[
-              const EmptyState(Icons.event_busy_rounded, 'No live booking'),
-              Center(
-                child: TextButton(
-                  onPressed: () => widget.onOpenTab(0),
-                  child: const Text('Browse services'),
+              EmptyState(
+                  Icons.event_busy_rounded,
+                  sections && !mine
+                      ? 'No current customers'
+                      : 'No live booking'),
+              if (!sections || mine)
+                Center(
+                  child: TextButton(
+                    onPressed: () => widget.onOpenTab(0),
+                    child: const Text('Browse services'),
+                  ),
                 ),
-              ),
             ],
             for (final o in live)
               _LiveCard(
@@ -209,11 +357,21 @@ class _BookingListState extends State<_BookingList>
                 busy: _busy.contains(o.id),
                 onConnect: () => widget.onOpenTab(1),
                 onStatus: (status, {confirm}) => _act(
-                    o, () => ProfileService.setOrderStatus(o.id, status),
+                    o,
+                    () => status == 'accepted'
+                        ? acceptJob(context, o.id)
+                        : ProfileService.setOrderStatus(o.id, status),
                     confirm: confirm),
+                onFinish: () => _finish(o),
+                onCode: () => _enterCode(o),
+                onBill: () => _openBill(o),
+                onPay: () => _openPayment(o),
                 onCancel: () => _act(
                     o, () => ProfileService.cancelOrder(o.id),
                     confirm: 'Cancel this booking?'),
+                onStage: (stage) =>
+                    _act(o, () => ProfileService.setStage(o.id, stage)),
+                onMoreDays: () => _needMoreDays(o),
                 onTracking: (on) =>
                     _act(o, () => ProfileService.setTracking(o.id, on)),
               ),
@@ -245,6 +403,12 @@ class _LiveCard extends StatelessWidget {
     required this.onStatus,
     required this.onCancel,
     required this.onTracking,
+    required this.onStage,
+    required this.onMoreDays,
+    required this.onFinish,
+    required this.onCode,
+    required this.onBill,
+    required this.onPay,
   });
 
   final Order o;
@@ -252,14 +416,32 @@ class _LiveCard extends StatelessWidget {
   final VoidCallback onConnect, onCancel;
   final _OnStatus onStatus;
   final ValueChanged<bool> onTracking;
+  final ValueChanged<String> onStage;
+  final VoidCallback onMoreDays, onFinish, onCode, onBill, onPay;
 
   String get _headline => switch (o.status) {
         'pending' => o.asWorker
             ? 'New request. Accept or reject it.'
             : 'Waiting for the worker to accept',
-        'accepted' => o.asWorker
-            ? 'You accepted this job'
-            : 'The worker accepted your booking',
+        'accepted' => switch (o.stage) {
+            'on_the_way' => o.asWorker
+                ? 'You are on the way'
+                : 'The worker is on the way',
+            'arrived' => o.asWorker
+                ? 'Work in progress'
+                : 'The worker has arrived',
+            'more_days' => 'Needs another visit',
+            'otp' => o.asWorker
+                ? 'Ask the customer for their code'
+                : 'The worker says the work is done',
+            'billing' => o.asWorker
+                ? 'Code verified. Send the bill.'
+                : 'Code verified. Waiting for the bill.',
+            _ => o.asWorker
+                ? 'You accepted this job'
+                : 'The worker accepted your booking',
+          },
+        'completed' => 'Work completed. Bill below.',
         _ => 'The worker rejected this booking',
       };
 
@@ -274,17 +456,40 @@ class _LiveCard extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text(o.service, style: _strong)),
+              if (o.emergency) const _EmergencyTag(),
               StatusChip(o.status == 'cancelled' && o.rejected
                   ? 'declined'
-                  : o.status),
+                  : o.stage ?? o.status),
             ],
           ),
           const SizedBox(height: 4),
           Text(_headline, style: _muted),
+          if (!o.asWorker && o.completionOtp != null) _CodeBox(o.completionOtp!),
           const SizedBox(height: 14),
           _Person(o),
           const Divider(height: 26),
           _Details(o),
+          if (o.bill != null) _BillSummary(o.bill!),
+          if (o.paymentStatus == 'paid')
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Paid online',
+                  style: TextStyle(
+                      color: HomeColors.green, fontWeight: FontWeight.w800)),
+            ),
+          if (o.paymentStatus == 'due' && !o.asWorker)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                  "To pay, scan the QR code on the worker's phone with your camera.",
+                  style: _muted),
+            ),
+          if (o.paymentStatus == 'due' && o.asWorker)
+            FilledButton.icon(
+              onPressed: onPay,
+              icon: const Icon(Icons.qr_code_2_rounded),
+              label: const Text('Show payment QR'),
+            ),
           const SizedBox(height: 14),
           _Timeline(o),
           if (accepted && !o.asWorker && o.trackingEnabled == true) ...[
@@ -312,13 +517,42 @@ class _LiveCard extends StatelessWidget {
               label: const Text('Connect'),
             ),
           ],
-          if (o.asWorker && accepted)
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () => onStatus('completed',
-                      confirm: 'Mark this job as completed?'),
-              child: const Text('Mark completed'),
+          if (o.asWorker && accepted && (o.stage == null || o.stage == 'more_days'))
+            FilledButton.tonalIcon(
+              onPressed: busy ? null : () => onStage('on_the_way'),
+              icon: const Icon(Icons.directions_bike_rounded),
+              label: const Text("I'm on the way"),
+            ),
+          if (o.asWorker && o.stage == 'on_the_way')
+            FilledButton.tonalIcon(
+              onPressed: busy ? null : () => onStage('arrived'),
+              icon: const Icon(Icons.where_to_vote_rounded),
+              label: const Text("I've arrived"),
+            ),
+          if (o.asWorker && o.stage == 'arrived')
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: HomeColors.green),
+              onPressed: busy ? null : onFinish,
+              icon: const Icon(Icons.task_alt_rounded),
+              label: const Text('Work completed'),
+            ),
+          if (o.asWorker && o.stage == 'otp')
+            FilledButton.icon(
+              onPressed: busy ? null : onCode,
+              icon: const Icon(Icons.password_rounded),
+              label: const Text("Enter customer's code"),
+            ),
+          if (o.asWorker && o.stage == 'billing')
+            FilledButton.icon(
+              onPressed: busy ? null : onBill,
+              icon: const Icon(Icons.receipt_long_rounded),
+              label: const Text('Enter bill details'),
+            ),
+          if (o.asWorker && (o.stage == 'arrived' || o.stage == 'otp'))
+            OutlinedButton.icon(
+              onPressed: busy ? null : onMoreDays,
+              icon: const Icon(Icons.event_repeat_rounded),
+              label: const Text('Need more days'),
             ),
           if (o.asWorker && pending)
             Padding(
@@ -348,7 +582,8 @@ class _LiveCard extends StatelessWidget {
                 ],
               ),
             ),
-          if (!o.asWorker && (pending || accepted))
+          if (!o.asWorker && (pending || accepted) &&
+              !const ['arrived', 'otp', 'billing'].contains(o.stage))
             TextButton(
               onPressed: busy ? null : onCancel,
               child: const Text('Cancel booking',
@@ -380,8 +615,9 @@ class _PreviousCard extends StatelessWidget {
                 ],
               ),
             ),
-            StatusChip(
-                o.status == 'cancelled' && o.rejected ? 'declined' : o.status),
+            StatusChip(o.status == 'cancelled' && o.rejected
+                ? 'declined'
+                : o.stage ?? o.status),
             const Icon(Icons.chevron_right_rounded, color: HomeColors.muted),
           ],
         ),
@@ -404,6 +640,7 @@ class _PreviousCard extends StatelessWidget {
                 _Person(o),
                 const Divider(height: 26),
                 _Details(o),
+                if (o.bill != null) _BillSummary(o.bill!),
                 const SizedBox(height: 14),
                 _Timeline(o),
               ],
@@ -478,11 +715,37 @@ class _Details extends StatelessWidget {
           ),
         );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (o.issue != null) row(Icons.report_problem_outlined, o.issue!),
         if (o.scheduledAt != null)
-          row(Icons.event_rounded, 'Scheduled for ${fmtDate(o.scheduledAt)}'),
+          row(
+              Icons.event_rounded,
+              o.emergency
+                  ? 'As soon as possible'
+                  : 'Scheduled for ${fmtDate(o.scheduledAt)}'),
+        if (o.stage == 'more_days' && o.nextVisitAt != null)
+          row(
+              Icons.event_repeat_rounded,
+              [
+                'Next visit ${fmtDate(o.nextVisitAt)}',
+                if (o.visitNote != null) o.visitNote!,
+              ].join('\n')),
         if (o.address.isNotEmpty) row(Icons.place_rounded, o.address),
-        if (o.price != null) row(Icons.payments_rounded, '₹${o.price}'),
+        if (o.landmark != null) row(Icons.flag_outlined, o.landmark!),
+        if (o.price != null && o.bill == null)
+          row(Icons.payments_rounded, 'Estimate ₹${o.price}'),
+        if (o.lat != null && o.lng != null)
+          TextButton.icon(
+            onPressed: () => Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute<void>(
+                builder: (_) => LocationScreen(
+                    initial: LatLng(o.lat!, o.lng!), readOnly: true),
+              ),
+            ),
+            icon: const Icon(Icons.map_rounded),
+            label: const Text('View exact location'),
+          ),
       ],
     );
   }
@@ -504,6 +767,15 @@ class _Timeline extends StatelessWidget {
       ('Booking requested', o.createdAt, true, HomeColors.blue),
       if (!closed || wasAccepted)
         ('Accepted by worker', o.acceptedAt, wasAccepted, HomeColors.blue),
+      if (wasAccepted && (!closed || o.onTheWayAt != null))
+        (
+          'On the way',
+          o.onTheWayAt,
+          o.onTheWayAt != null,
+          HomeColors.blue
+        ),
+      if (wasAccepted && (!closed || o.arrivedAt != null))
+        ('Arrived', o.arrivedAt, o.arrivedAt != null, HomeColors.blue),
       if (closed)
         (
           o.rejected ? 'Rejected by worker' : 'Cancelled',
@@ -550,6 +822,88 @@ class _Timeline extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _EmergencyTag extends StatelessWidget {
+  const _EmergencyTag();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(right: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+            color: AuthColors.error,
+            borderRadius: BorderRadius.circular(12)),
+        child: const Text('Emergency',
+            style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w700)),
+      );
+}
+
+class _CodeBox extends StatelessWidget {
+  const _CodeBox(this.code);
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+            color: HomeColors.blue.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          children: [
+            Text(code,
+                style: const TextStyle(
+                    color: HomeColors.navy,
+                    fontSize: 36,
+                    letterSpacing: 12,
+                    fontWeight: FontWeight.w800)),
+            const Text('Share this code only after the work is done.',
+                textAlign: TextAlign.center, style: _muted),
+          ],
+        ),
+      );
+}
+
+class _BillSummary extends StatelessWidget {
+  const _BillSummary(this.bill);
+
+  final Bill bill;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(String label, int amount, [TextStyle? style]) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            children: [
+              Expanded(child: Text(label, style: style ?? _muted)),
+              Text('₹$amount', style: style ?? _muted),
+            ],
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Bill', style: _strong),
+          line('Working charge', bill.labour),
+          for (final (name, price) in bill.parts) line(name, price),
+          line(
+              'Travel, ${bill.distanceKm} km'
+              '${bill.distanceAuto ? '' : ' (entered by worker)'}',
+              bill.travel),
+          if (bill.other > 0) line(bill.otherNote ?? 'Other', bill.other),
+          const Divider(),
+          line('Total', bill.total, _strong),
+        ],
+      ),
     );
   }
 }

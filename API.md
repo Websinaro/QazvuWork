@@ -64,6 +64,48 @@ parties. Without it the app still refreshes every 20 s while the page is open.
 price, checks the address belongs to the caller, and returns a readable
 `message` on refusal. Never return the worker's phone or email.
 
+## Booking details and job progress
+`POST /orders` also sends `issue`, `emergency`, `lat`, `lng`, `landmark`. When
+`emergency` is true, `scheduledAt` is now. Any user may book a worker except
+themselves.
+
+`POST /orders/{id}/stage` (the booked worker only): `stage` is `on_the_way`,
+`arrived` or `more_days` (needs `nextVisitAt`; `note` optional). `status` stays
+`accepted`. Order fields: `stage`, `onTheWayAt`, `arrivedAt`, `nextVisitAt`,
+`visitNote`.
+
+A user's `/orders` list can hold both roles. An item with `customerName` means
+the caller is the worker: check that before allowing status, stage or tracking.
+Send `lat`/`lng` to the worker only while the job is accepted.
+
+## Completion code and bill
+`completed` is no longer accepted by `/orders/{id}/status`.
+
+| Booked worker only | Body | Result |
+|---|---|---|
+| POST /orders/{id}/status | status: accepted, lat?, lng? | saves the start point |
+| POST /orders/{id}/finish (arrived) | | stage `otp`; code goes to the customer only |
+| POST /orders/{id}/otp | code | stage `billing`; 5 wrong tries locks for 10 min |
+| POST /orders/{id}/bill (billing) | labour, parts[{name,price}], other, otherNote?, distanceKm? | completed |
+
+The server computes distance (straight line from the start point to the
+customer's pin; `distanceKm` is used only if either is missing), travel at
+Rs 18 per 10 km, and the total. Customer orders get `completionOtp` during
+`otp`; worker orders get `distanceKm` and `ratePer10Km` during `billing`; both
+get `bill` when completed. Never send the start point to anyone.
+
+## Payments (Cashfree Payment Links + Easy Split, `payments.js`)
+| Who | Method and path | Notes |
+|---|---|---|
+| worker | GET, POST /payout-account | name, pan, and upi or accountNumber+ifsc; creates the Easy Split vendor |
+| booked worker | POST /orders/{id}/payment | link for the bill total; returns url, qr, workerAmount, commission; 428 = no payout account |
+| both | GET /orders/{id}/payment | status `due`/`paid`; only the worker also gets the link |
+| Cashfree | POST /cashfree/webhook | signature checked, then status re-read from Cashfree |
+
+Environment: `CASHFREE_APP_ID`, `CASHFREE_SECRET`, `CASHFREE_ENV`
+(`sandbox`/`production`), `COMMISSION_PERCENT` (default 10), `PUBLIC_URL`
+(https, for the webhook). Never put the keys in the app.
+
 ## Privacy rules the real backend must enforce
 - Check on **every** request and frame that the user is one of the two parties of the booking.
 - Chat and calls only for `accepted` and `completed` bookings; nothing for cancelled ones.

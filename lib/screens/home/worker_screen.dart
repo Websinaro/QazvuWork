@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../models/profile_models.dart';
 import '../../models/worker.dart';
 import '../../services/backend.dart';
 import '../../services/connect_service.dart';
-import '../../services/profile_service.dart';
 import '../profile/profile_ui.dart';
-import '../profile/user/addresses_page.dart';
+import '../booking/booking_form_screen.dart';
+import '../booking_screen.dart';
 import 'home_ui.dart' show HomeColors, requireLogin, showComingSoon;
 
 const _orange = Color(0xFFFF8A3D);
@@ -43,16 +42,11 @@ Future<void> bookWorker(
   VoidCallback? beforeOpenTab,
 }) async {
   if (!requireLogin(context)) return;
-  final booked = await showModalBottomSheet<bool>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
-    useRootNavigator: true,
-    builder: (_) => _BookingSheet(worker),
-  );
+  final booked = await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(builder: (_) => BookingFormScreen(worker)));
   if (booked != true || !context.mounted) return;
   toast(context, 'Booking sent to ${worker.name}');
+  BookingScreen.showMyBookings = true;
   beforeOpenTab?.call();
   onOpenTab(2);
 }
@@ -355,177 +349,4 @@ class _SquareButton extends StatelessWidget {
           icon: Icon(icon, color: HomeColors.navy),
         ),
       );
-}
-
-/// Date, time and address, then sends the request. The server sets the price.
-class _BookingSheet extends StatefulWidget {
-  const _BookingSheet(this.worker);
-
-  final Worker worker;
-
-  @override
-  State<_BookingSheet> createState() => _BookingSheetState();
-}
-
-class _BookingSheetState extends State<_BookingSheet> {
-  List<Address>? _addresses;
-  String? _addressId;
-  DateTime? _date;
-  TimeOfDay? _time;
-  String? _error;
-  bool _sending = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadAddresses();
-  }
-
-  Future<void> _loadAddresses() async {
-    try {
-      final list = await ProfileService.addresses();
-      if (!mounted) return;
-      setState(() {
-        _addresses = list;
-        _error = null;
-        if (list.isNotEmpty && !list.any((a) => a.id == _addressId)) {
-          _addressId =
-              list.firstWhere((a) => a.isDefault, orElse: () => list.first).id;
-        }
-      });
-    } catch (e) {
-      if (mounted) setState(() => _error = errorText(e));
-    }
-  }
-
-  Future<void> _addAddress() async {
-    await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const AddressesPage()));
-    if (mounted) await _loadAddresses();
-  }
-
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: _date ?? now,
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 60)),
-    );
-    if (d != null && mounted) setState(() => _date = d);
-  }
-
-  Future<void> _pickTime() async {
-    final t = await showTimePicker(
-      context: context,
-      initialTime: _time ?? const TimeOfDay(hour: 10, minute: 0),
-    );
-    if (t != null && mounted) setState(() => _time = t);
-  }
-
-  Future<void> _send() async {
-    final d = _date!, t = _time!;
-    final at = DateTime(d.year, d.month, d.day, t.hour, t.minute);
-    if (!at.isAfter(DateTime.now())) {
-      setState(() => _error = 'Choose a time in the future.');
-      return;
-    }
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
-    try {
-      await Backend.createBooking(
-          workerId: widget.worker.id, addressId: _addressId!, at: at);
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = errorText(e);
-          _sending = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final addresses = _addresses;
-    final ready =
-        _date != null && _time != null && _addressId != null && !_sending;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Book ${widget.worker.name}', style: _heading),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickDate,
-                    icon: const Icon(Icons.event_rounded),
-                    label: Text(_date == null
-                        ? 'Pick date'
-                        : MaterialLocalizations.of(context)
-                            .formatMediumDate(_date!)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickTime,
-                    icon: const Icon(Icons.schedule_rounded),
-                    label: Text(_time?.format(context) ?? 'Pick time'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (addresses == null && _error == null)
-              const Center(child: CircularProgressIndicator()),
-            if (addresses == null && _error != null)
-              TextButton(
-                  onPressed: _loadAddresses, child: const Text('Retry')),
-            for (final a in addresses ?? const <Address>[])
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  a.id == _addressId
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  color: HomeColors.blue,
-                ),
-                title: Text(a.label),
-                subtitle: Text('${a.line1}, ${a.city} ${a.pincode}'),
-                selected: a.id == _addressId,
-                onTap: () => setState(() => _addressId = a.id),
-              ),
-            if (addresses != null)
-              TextButton.icon(
-                onPressed: _addAddress,
-                icon: const Icon(Icons.add_location_alt_rounded),
-                label: const Text('Add or edit addresses'),
-              ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(_error!,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.error)),
-              ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                  backgroundColor: HomeColors.blue,
-                  minimumSize: const Size.fromHeight(50)),
-              onPressed: ready ? _send : null,
-              child: Text(_sending ? 'Sending…' : 'Confirm booking'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
