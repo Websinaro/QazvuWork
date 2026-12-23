@@ -18,7 +18,7 @@ class ApiConfig {
 
   /// Separate tune server (call tones, timed call start). Empty turns it off:
   ///   --dart-define=TUNE_BASE_URL=https://tunes.yourdomain.com
-  static const String tuneBaseUrl = "https://turnserver-dxsm.onrender.com";
+  static const String tuneBaseUrl = String.fromEnvironment('TUNE_BASE_URL');
 
   // Endpoint paths, appended to [baseUrl].
   static const String login = '/auth/login';

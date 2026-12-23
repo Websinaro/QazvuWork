@@ -67,6 +67,21 @@ class Backend {
     return items(json).map(Worker.fromJson).toList();
   }
 
+  static Future<Map<String, dynamic>> worker(String id) =>
+      call('/workers/${Uri.encodeComponent(id)}');
+
+  /// Creates a pending booking.
+  static Future<void> createBooking({
+    required String workerId,
+    required String addressId,
+    required DateTime at,
+  }) =>
+      call('/orders', method: 'POST', body: {
+        'workerId': workerId,
+        'addressId': addressId,
+        'scheduledAt': at.toUtc().toIso8601String(),
+      });
+
   static Future<Map<String, dynamic>> banner() => call(ApiConfig.banner);
 
   /// Name and unread badge for a logged-in user.

@@ -4,16 +4,23 @@ import '../../models/worker.dart';
 import 'home_ui.dart';
 
 class WorkerCard extends StatelessWidget {
-  const WorkerCard({super.key, required this.worker, required this.onBook});
+  const WorkerCard({
+    super.key,
+    required this.worker,
+    required this.onBook,
+    required this.onOpen,
+  });
 
   final Worker worker;
-  final VoidCallback onBook;
+  final VoidCallback onBook, onOpen;
 
   @override
   Widget build(BuildContext context) {
     final distance = worker.distanceLabel;
 
-    return Container(
+    return GestureDetector(
+      onTap: onOpen,
+      child: Container(
       padding: const EdgeInsets.all(14),
       decoration: homeCardDecoration(),
       child: Row(
@@ -86,6 +93,7 @@ class WorkerCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

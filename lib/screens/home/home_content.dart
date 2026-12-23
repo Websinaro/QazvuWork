@@ -12,6 +12,7 @@ import 'promo_banner.dart';
 import 'search_screen.dart';
 import 'service_tile.dart';
 import 'worker_card.dart';
+import 'worker_screen.dart';
 
 /// Home tab. Lives inside [HomeScreen]'s Scaffold (which owns the nav bar).
 /// [onOpenTab] lets the search page jump to another tab.
@@ -88,6 +89,14 @@ class _HomeContentState extends State<HomeContent> {
     showComingSoon(context, 'Booking $what');
   }
 
+  void _openWorker(Worker w) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkerScreen(worker: w, onOpenTab: widget.onOpenTab),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PastelBackground(
@@ -131,7 +140,10 @@ class _HomeContentState extends State<HomeContent> {
               else
                 _WorkersSection(
                   workers: _workers,
-                  onBook: (w) => _book(w.name),
+                  onOpen: _openWorker,
+                  onBook: (w) => w.available
+                      ? bookWorker(context, w, widget.onOpenTab)
+                      : _openWorker(w),
                 ),
             ],
           ),
@@ -322,10 +334,14 @@ class _ServicesGrid extends StatelessWidget {
 }
 
 class _WorkersSection extends StatelessWidget {
-  const _WorkersSection({required this.workers, required this.onBook});
+  const _WorkersSection({
+    required this.workers,
+    required this.onBook,
+    required this.onOpen,
+  });
 
   final List<Worker>? workers;
-  final ValueChanged<Worker> onBook;
+  final ValueChanged<Worker> onBook, onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -358,7 +374,11 @@ class _WorkersSection extends StatelessWidget {
         for (final w in list)
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
-            child: WorkerCard(worker: w, onBook: () => onBook(w)),
+            child: WorkerCard(
+              worker: w,
+              onBook: () => onBook(w),
+              onOpen: () => onOpen(w),
+            ),
           ),
       ],
     );

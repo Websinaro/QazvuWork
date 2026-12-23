@@ -7,6 +7,7 @@ import '../../services/location_service.dart';
 import '../../theme/background_linear_gradient.dart';
 import '../../services/backend.dart';
 import 'home_ui.dart';
+import 'worker_screen.dart';
 
 /// Searches workers, services and app settings.
 /// Tab indexes for [onOpenTab]: 0 Home, 1 Connect, 2 Booking, 3 Profile.
@@ -80,7 +81,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   List<_Hit> _workerHits(BuildContext context) {
-    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     return [
       for (final w in widget.workers)
         if (_matches(w.name) || _matches(w.trade))
@@ -90,14 +91,13 @@ class _SearchScreenState extends State<SearchScreen> {
                 .join('  •  '),
             icon: Icons.person_rounded,
             color: HomeColors.blue,
-            onTap: () => _go(() {
-              messenger
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                      content: Text('${w.name}\'s profile is coming soon')),
-                );
-            }),
+            // Replaces the search page with the worker page.
+            onTap: () => navigator.pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    WorkerScreen(worker: w, onOpenTab: widget.onOpenTab),
+              ),
+            ),
           ),
     ];
   }

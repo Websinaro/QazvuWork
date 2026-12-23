@@ -54,6 +54,16 @@ Optional fields on each `/orders` item. The app hides what is missing.
 On any booking change, send `{type:"booking", bookingId}` over `/ws` to both
 parties. Without it the app still refreshes every 20 s while the page is open.
 
+## Worker page
+| Method and path | Body | Returns |
+|---|---|---|
+| GET /workers/{id} (public) | | about, area, price (per visit), jobsDone, gallery (https URLs); all optional |
+| POST /orders (customer) | workerId, addressId, scheduledAt | the pending order |
+
+`id` in `/workers/nearby` must be the worker's account id. The server sets the
+price, checks the address belongs to the caller, and returns a readable
+`message` on refusal. Never return the worker's phone or email.
+
 ## Privacy rules the real backend must enforce
 - Check on **every** request and frame that the user is one of the two parties of the booking.
 - Chat and calls only for `accepted` and `completed` bookings; nothing for cancelled ones.
