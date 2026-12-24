@@ -8,7 +8,7 @@ class ApiConfig {
   /// Set at build time; there is deliberately no default server.
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://qazvuworkbackend.onrender.com',
+    defaultValue: 'https://qazvuworkbackendorginal.onrender.com',
     
   );
 
