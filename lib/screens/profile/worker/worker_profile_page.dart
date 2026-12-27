@@ -7,6 +7,8 @@ import '../common/support_page.dart';
 import '../common/tickets_page.dart';
 import '../profile_ui.dart';
 import 'jobs_page.dart';
+import 'my_reviews_page.dart';
+import 'worker_details_screen.dart';
 
 /// Worker profile: availability, stats, jobs, tickets, support, settings.
 class WorkerProfilePage extends StatefulWidget {
@@ -77,6 +79,15 @@ class _WorkerProfilePageState extends State<WorkerProfilePage> {
               _stat(p.serviceRadiusKm == null ? '-' : '${p.serviceRadiusKm} km', 'Service area'),
             ]),
           ),
+          MenuTile(
+              icon: Icons.badge_outlined,
+              title: 'Work details',
+              subtitle: 'Experience, work photos, about',
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WorkerDetailsScreen()));
+                await widget.onChanged();
+              }),
+          MenuTile(icon: Icons.star_outline_rounded, title: 'My reviews', onTap: () => _open(const MyReviewsPage())),
           MenuTile(icon: Icons.work_outline_rounded, title: 'My jobs', onTap: () => _open(const JobsPage())),
           MenuTile(icon: Icons.confirmation_number_outlined, title: 'Support tickets', onTap: () => _open(const TicketsPage())),
           MenuTile(icon: Icons.support_agent_rounded, title: 'Contact support', onTap: () => _open(const SupportPage())),

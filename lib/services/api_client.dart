@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -99,10 +100,15 @@ class ApiClient {
     Map<String, String> fields, {
     String? filePath,
     String fileField = 'photo',
+    String? bearerToken,
   }) async {
     final request = http.MultipartRequest('POST', _uri(path))
+      ..followRedirects = false
       ..headers['Accept'] = 'application/json'
       ..fields.addAll(fields);
+    if (bearerToken != null) {
+      request.headers['Authorization'] = 'Bearer $bearerToken';
+    }
 
     if (filePath != null) {
       request.files.add(
@@ -117,6 +123,15 @@ class ApiClient {
     final streamed = await _client.send(request).timeout(ApiConfig.uploadTimeout);
     final response = await http.Response.fromStream(streamed);
     return ApiResponse(response.statusCode, _decode(response.body));
+  }
+
+  static Future<Uint8List> bytes(String path) async {
+    final response =
+        await _client.get(_uri(path)).timeout(ApiConfig.uploadTimeout);
+    if (response.statusCode != 200) {
+      throw StateError('Image failed: ${response.statusCode}');
+    }
+    return response.bodyBytes;
   }
 
   static MediaType _imageType(String path) {

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../models/worker.dart';
+import '../../models/worker_details.dart';
 import '../../services/backend.dart';
 import '../../services/connect_service.dart';
 import '../profile/profile_ui.dart';
 import '../booking/booking_form_screen.dart';
 import '../booking_screen.dart';
 import 'home_ui.dart' show HomeColors, requireLogin, showComingSoon;
+import 'worker_sections.dart';
 
 const _orange = Color(0xFFFF8A3D);
 const _muted = TextStyle(color: HomeColors.muted, fontSize: 13.5, height: 1.45);
@@ -26,11 +28,13 @@ class _Info {
         gallery = [
           for (final v in (j['gallery'] as List? ?? const []))
             if (_https(v) != null) v as String
-        ];
+        ],
+        details = WorkerDetails.fromJson(j);
 
   final String? about, area;
   final int? price, jobsDone;
   final List<String> gallery;
+  final WorkerDetails details;
 }
 
 /// Opens the booking sheet, then shows the Booking tab once booked.
@@ -110,9 +114,13 @@ class _WorkerScreenState extends State<WorkerScreen> {
     final info = _info;
     final photoHeight = MediaQuery.sizeOf(context).height * 0.4;
     final jobs = info?.jobsDone ?? 0;
+    final details = info?.details;
+    final rating = details?.rating ?? w.rating;
+    final reviews = details?.reviewCount ?? 0;
     final where = [
       if (info?.area != null) info!.area!,
       if (w.distanceLabel != null) w.distanceLabel!,
+      if (jobs > 0) '$jobs jobs done',
     ].join(' · ');
 
     return Scaffold(
@@ -175,12 +183,13 @@ class _WorkerScreenState extends State<WorkerScreen> {
                           ],
                         ),
                       ),
-                      if (w.rating > 0) ...[
+                      if (rating > 0) ...[
                         const Icon(Icons.star_rounded,
                             color: Color(0xFFF5B400), size: 20),
-                        Text(' ${w.rating}${jobs > 0 ? ' ($jobs jobs)' : ''}',
+                        Text(' $rating${reviews > 0 ? ' ($reviews)' : ''}',
                             style: _muted),
-                      ],
+                      ] else if (info != null)
+                        const Text('New', style: _muted),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -216,7 +225,7 @@ class _WorkerScreenState extends State<WorkerScreen> {
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text("Couldn't load details. Tap to retry."),
                     ),
-                  if (info?.about != null) ...[
+                  if ((info?.about ?? '').isNotEmpty) ...[
                     const SizedBox(height: 22),
                     const Text('About Me', style: _heading),
                     const SizedBox(height: 8),
@@ -247,6 +256,30 @@ class _WorkerScreenState extends State<WorkerScreen> {
                         ),
                       ),
                     ),
+                  ],
+                  if (details != null) ...[
+                    if (details.experience.isNotEmpty) ...[
+                      const SizedBox(height: 22),
+                      const Text('Experience', style: _heading),
+                      const SizedBox(height: 10),
+                      ExperienceList(details.experience),
+                    ],
+                    if (details.photos.isNotEmpty) ...[
+                      const SizedBox(height: 22),
+                      const Text('My work', style: _heading),
+                      const SizedBox(height: 10),
+                      WorkPhotoList(details.photos),
+                    ],
+                    if (details.languages.isNotEmpty) ...[
+                      const SizedBox(height: 22),
+                      const Text('Languages', style: _heading),
+                      const SizedBox(height: 8),
+                      Text(details.languages.join(', '), style: _muted),
+                    ],
+                    const SizedBox(height: 22),
+                    const Text('Reviews', style: _heading),
+                    const SizedBox(height: 10),
+                    ReviewList(details),
                   ],
                 ],
               ),

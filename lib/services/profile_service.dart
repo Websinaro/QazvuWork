@@ -1,4 +1,5 @@
 import '../models/profile_models.dart';
+import '../models/worker_details.dart';
 import 'auth_service.dart';
 import 'backend.dart';
 
@@ -28,6 +29,44 @@ class ProfileService {
           method: 'POST',
           body: {'currentPassword': current, 'newPassword': next});
 
+  static Future<WorkerDetails> details() async =>
+      WorkerDetails.fromJson(await Backend.call('/profile/details'));
+
+  static Future<void> saveDetails({
+    required String about,
+    required int? price,
+    required List<String> languages,
+    required List<Experience> experience,
+  }) =>
+      Backend.call('/profile/details', method: 'PUT', body: {
+        'about': about,
+        'price': price,
+        'languages': languages,
+        'experience': [for (final e in experience) e.toJson()],
+      });
+
+  static Future<WorkerDetails> addWorkPhoto(
+          String filePath, String description) async =>
+      WorkerDetails.fromJson(await Backend.upload(
+          '/profile/work-photos', {'description': description},
+          filePath: filePath));
+
+  static Future<WorkerDetails> editWorkPhoto(
+          String id, String description) async =>
+      WorkerDetails.fromJson(await Backend.call(
+          '/profile/work-photos/${Uri.encodeComponent(id)}',
+          method: 'PATCH',
+          body: {'description': description}));
+
+  static Future<WorkerDetails> deleteWorkPhoto(String id) async =>
+      WorkerDetails.fromJson(await Backend.call(
+          '/profile/work-photos/${Uri.encodeComponent(id)}',
+          method: 'DELETE'));
+
+  static Future<void> review(String orderId, int rating, String comment) =>
+      Backend.call('/orders/${Uri.encodeComponent(orderId)}/review',
+          method: 'POST', body: {'rating': rating, 'comment': comment});
+
   static Future<List<Address>> addresses() async =>
       Backend.items(await Backend.call('/addresses'))
           .map(Address.fromJson)
@@ -56,6 +95,10 @@ class ProfileService {
   static Future<void> setTracking(String id, bool enabled) =>
       Backend.call('/orders/$id/tracking',
           method: 'POST', body: {'enabled': enabled});
+
+  static Future<Map<String, dynamic>?> workerLocation(String id) async =>
+      (await Backend.call('/orders/${Uri.encodeComponent(id)}/location'))[
+          'position'] as Map<String, dynamic>?;
 
   /// Worker only. [stage]: on_the_way, arrived or more_days.
   static Future<void> setStage(String id, String stage,
@@ -101,6 +144,9 @@ class ProfileService {
   /// Worker: create (or re-read) the QR for a billed job.
   static Future<Map<String, dynamic>> createPayment(String id) =>
       Backend.call('/orders/$id/payment', method: 'POST', body: const {});
+
+  static Future<Map<String, dynamic>> scanPayment(String token) =>
+      Backend.call('/payments/scan', method: 'POST', body: {'token': token});
 
   static Future<Map<String, dynamic>> payment(String id) =>
       Backend.call('/orders/$id/payment');

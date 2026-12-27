@@ -47,6 +47,28 @@ class Backend {
     return json;
   }
 
+  static Future<Map<String, dynamic>> upload(
+    String path,
+    Map<String, String> fields, {
+    required String filePath,
+  }) async {
+    Future<ApiResponse> run() async => ApiClient.postMultipart(path, fields,
+        filePath: filePath,
+        bearerToken: await AuthService.getValidAccessToken());
+
+    var res = await run();
+    if (res.statusCode == 401 && AuthService.isLoggedIn.value) {
+      await AuthService.restoreSession(forceRefresh: true);
+      res = await run();
+    }
+    final json = res.json;
+    if (!res.ok || json == null) {
+      final msg = json?['message'];
+      throw ApiError(res.statusCode, msg is String ? msg : 'Upload failed');
+    }
+    return json;
+  }
+
   static List<Map<String, dynamic>> items(Map<String, dynamic> json) =>
       (json['items'] as List).cast<Map<String, dynamic>>();
 

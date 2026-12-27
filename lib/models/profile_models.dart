@@ -89,6 +89,8 @@ class Order {
         distanceKm = (j['distanceKm'] as num?)?.toDouble(),
         ratePer10Km = (j['ratePer10Km'] as num?)?.toInt(),
         paymentStatus = j['paymentStatus'] as String?,
+        canReview = j['canReview'] == true,
+        myRating = (j['myRating'] as num?)?.toInt(),
         bill = j['bill'] == null
             ? null
             : Bill.fromJson(j['bill'] as Map<String, dynamic>);
@@ -133,6 +135,9 @@ class Order {
 
   /// null (no online payment), due or paid.
   final String? paymentStatus;
+
+  final bool canReview;
+  final int? myRating;
 }
 
 class TicketMessage {

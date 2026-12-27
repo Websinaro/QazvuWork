@@ -5,6 +5,7 @@ import '../../components/auth_widgets.dart';
 import '../../services/backend.dart';
 import '../../services/auth_service.dart';
 import '../../theme/background_linear_gradient.dart';
+import '../profile/worker/worker_details_screen.dart';
 import 'signup_data.dart';
 
 /// Professional sign-up, step 4: read the rules and terms to the bottom,
@@ -95,7 +96,16 @@ class _ProTermsScreenState extends State<ProTermsScreen> {
 
     if (!mounted) return;
     if (error == null) {
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      final navigator = Navigator.of(context);
+      if (AuthService.isLoggedIn.value) {
+        navigator.pushAndRemoveUntil(
+          MaterialPageRoute<void>(
+              builder: (_) => const WorkerDetailsScreen(onboarding: true)),
+          (route) => route.isFirst,
+        );
+      } else {
+        navigator.popUntil((route) => route.isFirst);
+      }
     } else {
       setState(() {
         _loading = false;

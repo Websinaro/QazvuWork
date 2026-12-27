@@ -6,13 +6,18 @@ import 'package:latlong2/latlong.dart';
 import '../components/auth_widgets.dart' show AuthColors;
 import '../models/profile_models.dart';
 import '../services/auth_service.dart';
+import '../services/location_service.dart';
 import '../services/profile_service.dart';
 import '../services/realtime_service.dart';
+import '../services/tracking_service.dart';
 import '../theme/background_linear_gradient.dart';
+import 'booking/review_dialog.dart';
 import 'booking/job_flow.dart';
 import 'booking/location_screen.dart';
 import 'booking/payment_screen.dart';
+import 'booking/scan_pay_screen.dart';
 import 'booking/payout_account_screen.dart';
+import 'booking/track_screen.dart';
 import 'home/home_ui.dart';
 import 'profile/profile_ui.dart';
 
@@ -161,6 +166,16 @@ class _BookingListState extends State<_BookingList>
     await Navigator.of(context, rootNavigator: true)
         .push(MaterialPageRoute<void>(builder: (_) => PaymentScreen(o.id)));
     if (mounted) await _load();
+  }
+
+  Future<void> _scanToPay() async {
+    await Navigator.of(context, rootNavigator: true)
+        .push(MaterialPageRoute<void>(builder: (_) => const ScanPayScreen()));
+    if (mounted) await _load();
+  }
+
+  Future<void> _rate(Order o) async {
+    if (await askReview(context, o) && mounted) await _load();
   }
 
   /// Code from the customer first, then the bill.
@@ -366,6 +381,8 @@ class _BookingListState extends State<_BookingList>
                 onCode: () => _enterCode(o),
                 onBill: () => _openBill(o),
                 onPay: () => _openPayment(o),
+                onScan: _scanToPay,
+                onRate: () => _rate(o),
                 onCancel: () => _act(
                     o, () => ProfileService.cancelOrder(o.id),
                     confirm: 'Cancel this booking?'),
@@ -379,7 +396,8 @@ class _BookingListState extends State<_BookingList>
               const SizedBox(height: 14),
               const SectionHeader(title: 'Previous work'),
               const SizedBox(height: 12),
-              for (final o in previous) _PreviousCard(o, key: ValueKey(o.id)),
+              for (final o in previous)
+                _PreviousCard(o, key: ValueKey(o.id), onRate: () => _rate(o)),
             ],
           ],
         ],
@@ -409,6 +427,8 @@ class _LiveCard extends StatelessWidget {
     required this.onCode,
     required this.onBill,
     required this.onPay,
+    required this.onScan,
+    required this.onRate,
   });
 
   final Order o;
@@ -417,7 +437,7 @@ class _LiveCard extends StatelessWidget {
   final _OnStatus onStatus;
   final ValueChanged<bool> onTracking;
   final ValueChanged<String> onStage;
-  final VoidCallback onMoreDays, onFinish, onCode, onBill, onPay;
+  final VoidCallback onMoreDays, onFinish, onCode, onBill, onPay, onScan, onRate;
 
   String get _headline => switch (o.status) {
         'pending' => o.asWorker
@@ -478,11 +498,10 @@ class _LiveCard extends StatelessWidget {
                       color: HomeColors.green, fontWeight: FontWeight.w800)),
             ),
           if (o.paymentStatus == 'due' && !o.asWorker)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                  "To pay, scan the QR code on the worker's phone with your camera.",
-                  style: _muted),
+            FilledButton.icon(
+              onPressed: onScan,
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+              label: const Text('Scan to pay'),
             ),
           if (o.paymentStatus == 'due' && o.asWorker)
             FilledButton.icon(
@@ -490,12 +509,15 @@ class _LiveCard extends StatelessWidget {
               icon: const Icon(Icons.qr_code_2_rounded),
               label: const Text('Show payment QR'),
             ),
+          if (!o.asWorker && (o.canReview || o.myRating != null))
+            _Rating(o, onRate),
           const SizedBox(height: 14),
           _Timeline(o),
           if (accepted && !o.asWorker && o.trackingEnabled == true) ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              onPressed: () => showComingSoon(context, 'Live tracking'),
+              onPressed: () => Navigator.of(context, rootNavigator: true).push(
+                  MaterialPageRoute<void>(builder: (_) => TrackScreen(o))),
               icon: const Icon(Icons.location_on_rounded),
               label: const Text('Track worker'),
             ),
@@ -507,6 +529,19 @@ class _LiveCard extends StatelessWidget {
               title: const Text('Allow customer to track me'),
               value: o.trackingEnabled!,
               onChanged: busy ? null : onTracking,
+            ),
+          if (accepted && o.asWorker && o.trackingEnabled == true)
+            ValueListenableBuilder<String?>(
+              valueListenable: TrackingService.problem,
+              builder: (context, problem, _) => problem == null
+                  ? const SizedBox.shrink()
+                  : TextButton.icon(
+                      onPressed: LocationService.openAppSettings,
+                      icon: const Icon(Icons.location_off_rounded,
+                          color: AuthColors.error),
+                      label: Text(problem,
+                          style: const TextStyle(color: AuthColors.error)),
+                    ),
             ),
           if (accepted) ...[
             const SizedBox(height: 8),
@@ -595,10 +630,30 @@ class _LiveCard extends StatelessWidget {
   }
 }
 
-class _PreviousCard extends StatelessWidget {
-  const _PreviousCard(this.o, {super.key});
+class _Rating extends StatelessWidget {
+  const _Rating(this.o, this.onRate);
 
   final Order o;
+  final VoidCallback onRate;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: o.canReview
+            ? OutlinedButton.icon(
+                onPressed: onRate,
+                icon: const Icon(Icons.star_outline_rounded),
+                label: const Text('Rate the worker'),
+              )
+            : Text('You rated this work ★ ${o.myRating}', style: _muted),
+      );
+}
+
+class _PreviousCard extends StatelessWidget {
+  const _PreviousCard(this.o, {super.key, required this.onRate});
+
+  final Order o;
+  final VoidCallback onRate;
 
   @override
   Widget build(BuildContext context) => ProfileCard(
@@ -612,6 +667,8 @@ class _PreviousCard extends StatelessWidget {
                   Text(o.service, style: _strong),
                   if (o.person != null) Text(o.person!, style: _muted),
                   Text(fmtDate(o.scheduledAt), style: _muted),
+                  if (!o.asWorker && (o.canReview || o.myRating != null))
+                    _Rating(o, onRate),
                 ],
               ),
             ),

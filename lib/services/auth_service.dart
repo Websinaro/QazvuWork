@@ -6,6 +6,7 @@ import 'package:jwt_decoder/jwt_decoder.dart';
 
 import '../config/config.dart';
 import 'api_client.dart';
+import 'push_service.dart';
 
 /// Result of a token refresh call to your backend.
 class AuthTokens {
@@ -52,6 +53,7 @@ class AuthService {
 
   /// Revokes the session on the server, then clears it on the device.
   static Future<void> logout() async {
+    await PushService.unregister();
     try {
       final refresh = await _storage.read(key: _kRefresh);
       await ApiClient.post(
@@ -235,6 +237,7 @@ class AuthService {
     _accessToken = null;
     userName.value = null;
     isLoggedIn.value = false;
+    PushService.forget();
     try {
       await _storage.delete(key: _kAccess);
       await _storage.delete(key: _kRefresh);

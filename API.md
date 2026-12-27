@@ -115,7 +115,7 @@ Environment: `CASHFREE_APP_ID`, `CASHFREE_SECRET`, `CASHFREE_ENV`
   each other's IP. The app assumes relay-only unless the server sends `false`.
 - Call audio is encrypted phone to phone (DTLS-SRTP). Chat is encrypted in transit (TLS)
   but readable by the server: encrypt it at rest and never log message text or SDP.
-- Incoming calls and messages while the app is closed need push (FCM); not built yet.
+- Push payloads carry no names, message text, codes, amounts or addresses.
 
 Icon keys: plumbing, electrical, ac, carpentry, painting, cleaning, masonry, appliance, tiling, roofing, waterproofing, welding, pest, gardening, security, interior, moving
 
@@ -123,3 +123,61 @@ Test it with `mock_server/` (see its README).
 
 Server must: use TLS 1.2+, hash passwords (Argon2), rate-limit auth, rotate and
 revoke refresh tokens, validate all input and check authorization on every request.
+
+## Worker details and reviews (mock: `mock_server/work.js`)
+| Who | Method and path | Body | Returns |
+|---|---|---|---|
+| worker | GET /profile/details | | about, price, languages[], experience[], photos[], rating, reviewCount, reviews[] |
+| worker | PUT /profile/details | about, price?, languages[], experience[{title, place, fromYear, toYear?, description}] | details |
+| worker | POST /profile/work-photos | multipart: photo, description | details |
+| worker | PATCH, DELETE /profile/work-photos/{id} | description | details |
+| customer of the booking | POST /orders/{id}/review | rating 1-5, comment? | myRating |
+| public | GET /workers/{id} | | existing fields plus the details above |
+| public | GET /media/{id} | | the image |
+
+Photo `url` is `/media/{id}` (loaded through the API client) or an https URL.
+Customer order items carry `canReview` and `myRating`. The server must allow one
+review per completed booking, only by its customer, and compute rating,
+reviewCount and jobsDone itself. Never expose the reviewer's full name or contacts.
+
+## Live tracking
+| Frame / endpoint | Who | Data |
+|---|---|---|
+| frame `location` (client) | booked worker | bookingId, lat, lng, heading?, accuracy? |
+| frame `location` (server) | that booking's customer | the same plus at |
+| GET /orders/:id/location | that booking's customer | position: {lat, lng, heading, accuracy, at} or null; 404 when tracking is off |
+
+Accept positions only while the booking is accepted and `trackingEnabled`; limit the
+rate (mock: one per 2 s). `stage: on_the_way` switches tracking on; `arrived`,
+`more_days`, cancel and completion switch it off. Do not store a location history
+unless users are told.
+
+## Push notifications
+| Endpoint | Request | Notes |
+|---|---|---|
+| POST /devices (auth) | token | FCM token of this phone; a token belongs to the last user who registered it |
+| POST /devices/remove (auth) | token | on logout |
+
+Send with FCM HTTP v1: `notification{title, body}`, `data{type, bookingId}` where
+type is booking, message, call or review, `android.priority` HIGH and
+`android.notification.channel_id` bookings, messages or calls. Calls: ttl about 35 s,
+tag `call-<bookingId>` so "Missed call" replaces "Incoming call". Drop tokens that
+FCM reports as UNREGISTERED. While a call rings, hold the offer and ICE candidates
+and send them when the callee's socket connects. See `mock_server/push.js`.
+
+Setup: put `google-services.json` in `android/app/` (the build works without it, with
+push off).
+
+## Scan to pay
+| Endpoint | Request | Response |
+|---|---|---|
+| POST /orders/:id/payment (worker) | | now also `code`: `<public base>/pay/<token>`, shown by the app as the QR |
+| POST /payments/scan (auth) | token | orderId, service, workerName, amount, url (https checkout), test, simulated |
+| GET /pay/:token (public) | | redirect to the checkout |
+
+`token`: 24 URL-safe characters, random, per payment link. `/payments/scan` must
+check that the caller is that booking's customer (404 otherwise), 409 if paid, 410
+if expired. The public base must have the same host and port as `API_BASE_URL`; the
+app rejects any other QR. Never mark a booking paid from what the app or the page
+says. See `mock_server/payments.js`.
+

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../services/backend.dart';
 import '../../services/profile_service.dart';
@@ -139,10 +140,19 @@ class _PaymentScreenState extends State<PaymentScreen> {
               ],
               if (p != null && !_paid) ...[
                 Text('₹${p['amount']}', style: big),
-                const Text('Ask the customer to scan and choose how to pay',
+                const Text('Ask the customer to tap "Scan to pay" in QazvuWork',
                     textAlign: TextAlign.center, style: muted),
                 const SizedBox(height: 16),
-                if (_qr != null)
+                if (p['code'] is String)
+                  Container(
+                    color: Colors.white,
+                    padding: const EdgeInsets.all(12),
+                    child: QrImageView(
+                        data: p['code'] as String,
+                        size: 260,
+                        backgroundColor: Colors.white),
+                  )
+                else if (_qr != null)
                   Container(
                     color: Colors.white,
                     padding: const EdgeInsets.all(12),

@@ -487,6 +487,8 @@ class CallService {
 
   static bool get _busy => _current != null && !_current!.ended;
 
+  static bool get inCall => _busy;
+
   static void warn(String message) {
     HapticFeedback.heavyImpact();
     messengerKey.currentState
