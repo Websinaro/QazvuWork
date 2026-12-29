@@ -15,8 +15,8 @@ import 'booking/review_dialog.dart';
 import 'booking/job_flow.dart';
 import 'booking/location_screen.dart';
 import 'booking/payment_screen.dart';
-import 'booking/scan_pay_screen.dart';
 import 'booking/payout_account_screen.dart';
+import 'booking/scan_pay_screen.dart';
 import 'booking/track_screen.dart';
 import 'home/home_ui.dart';
 import 'profile/profile_ui.dart';
@@ -168,9 +168,9 @@ class _BookingListState extends State<_BookingList>
     if (mounted) await _load();
   }
 
-  Future<void> _scanToPay() async {
-    await Navigator.of(context, rootNavigator: true)
-        .push(MaterialPageRoute<void>(builder: (_) => const ScanPayScreen()));
+  Future<void> _scanToPay(Order o) async {
+    await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(builder: (_) => ScanPayScreen(o.id)));
     if (mounted) await _load();
   }
 
@@ -381,7 +381,7 @@ class _BookingListState extends State<_BookingList>
                 onCode: () => _enterCode(o),
                 onBill: () => _openBill(o),
                 onPay: () => _openPayment(o),
-                onScan: _scanToPay,
+                onScan: () => _scanToPay(o),
                 onRate: () => _rate(o),
                 onCancel: () => _act(
                     o, () => ProfileService.cancelOrder(o.id),
@@ -499,6 +499,7 @@ class _LiveCard extends StatelessWidget {
             ),
           if (o.paymentStatus == 'due' && !o.asWorker)
             FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: HomeColors.blue),
               onPressed: onScan,
               icon: const Icon(Icons.qr_code_scanner_rounded),
               label: const Text('Scan to pay'),

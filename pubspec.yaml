@@ -26,13 +26,10 @@ dependencies:
   flutter_webrtc: 1.7.0 # keep in step with android/app/build.gradle.kts
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
+  mobile_scanner: ^7.4.4
   qr_flutter: ^4.1.0
+  url_launcher: ^6.3.2
   webview_flutter: ^4.13.0
-  websinaro_qr_plugin:
-    git:
-      url: https://github.com/Websinaro/WebSinaro-Qr-.git
-      path: flutter/websinaro_qr_plugin
-      ref: da26aec690ab1ddd0e2521340010ebabdcb79441
 
 dev_dependencies:
   flutter_test:

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -22,7 +21,6 @@ class PaymentScreen extends StatefulWidget {
 
 class _PaymentScreenState extends State<PaymentScreen> {
   Map<String, dynamic>? _payment;
-  Uint8List? _qr;
   String? _error;
   bool _needsAccount = false;
   bool _busy = false;
@@ -44,17 +42,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
   }
 
   void _show(Map<String, dynamic> p) {
-    final qr = p['qr'] as String?;
-    if (qr != null) {
-      try {
-        _qr = UriData.parse(qr.startsWith('data:')
-                ? qr
-                : 'data:image/png;base64,$qr')
-            .contentAsBytes();
-      } on FormatException {
-        _qr = null;
-      }
-    }
     _payment = {...?_payment, ...p};
     if (_paid) _poll?.cancel();
   }
@@ -140,29 +127,21 @@ class _PaymentScreenState extends State<PaymentScreen> {
               ],
               if (p != null && !_paid) ...[
                 Text('₹${p['amount']}', style: big),
-                const Text('Ask the customer to tap "Scan to pay" in QazvuWork',
+                const Text('Ask the customer to tap Scan to pay in their app',
                     textAlign: TextAlign.center, style: muted),
                 const SizedBox(height: 16),
-                if (p['code'] is String)
-                  Container(
-                    color: Colors.white,
-                    padding: const EdgeInsets.all(12),
-                    child: QrImageView(
-                        data: p['code'] as String,
-                        size: 260,
-                        backgroundColor: Colors.white),
-                  )
-                else if (_qr != null)
-                  Container(
-                    color: Colors.white,
-                    padding: const EdgeInsets.all(12),
-                    child: Image.memory(_qr!,
-                        width: 260, height: 260, fit: BoxFit.contain),
-                  )
-                else if (p['url'] != null)
-                  SelectableText(
-                      '${p['simulated'] == true ? 'TEST MODE, no real payment\n' : ''}${p['url']}',
-                      textAlign: TextAlign.center),
+                // Drawn here from the link, so the in-app scanner reads
+                // exactly what the server expects.
+                if (p['url'] != null)
+                  QrImageView(
+                    data: p['url'] as String,
+                    size: 280,
+                    backgroundColor: Colors.white,
+                    padding: const EdgeInsets.all(16),
+                    semanticsLabel: 'Payment QR code',
+                  ),
+                if (p['simulated'] == true)
+                  const Text('Test mode, no real payment', style: muted),
                 const SizedBox(height: 16),
                 if (p['test'] == true)
                   const Text('Test payment. No real money moves.',

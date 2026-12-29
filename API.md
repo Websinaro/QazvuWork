@@ -99,6 +99,7 @@ get `bill` when completed. Never send the start point to anyone.
 |---|---|---|
 | worker | GET, POST /payout-account | name, pan, and upi or accountNumber+ifsc; creates the Easy Split vendor |
 | booked worker | POST /orders/{id}/payment | link for the bill total; returns url, qr, workerAmount, commission; 428 = no payout account |
+| booking customer | POST /orders/{id}/payment/scan | body `code`; returns amount, url only for this bill's QR; 422 wrong code, 410 expired, 409 paid |
 | both | GET /orders/{id}/payment | status `due`/`paid`; only the worker also gets the link |
 | Cashfree | POST /cashfree/webhook | signature checked, then status re-read from Cashfree |
 
@@ -167,17 +168,4 @@ and send them when the callee's socket connects. See `mock_server/push.js`.
 
 Setup: put `google-services.json` in `android/app/` (the build works without it, with
 push off).
-
-## Scan to pay
-| Endpoint | Request | Response |
-|---|---|---|
-| POST /orders/:id/payment (worker) | | now also `code`: `<public base>/pay/<token>`, shown by the app as the QR |
-| POST /payments/scan (auth) | token | orderId, service, workerName, amount, url (https checkout), test, simulated |
-| GET /pay/:token (public) | | redirect to the checkout |
-
-`token`: 24 URL-safe characters, random, per payment link. `/payments/scan` must
-check that the caller is that booking's customer (404 otherwise), 409 if paid, 410
-if expired. The public base must have the same host and port as `API_BASE_URL`; the
-app rejects any other QR. Never mark a booking paid from what the app or the page
-says. See `mock_server/payments.js`.
 

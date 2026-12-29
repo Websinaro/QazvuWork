@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -84,8 +83,6 @@ object CallBridge {
                         stop(app, audio)
                         result.success(null)
                     }
-                    "openPaymentApp" ->
-                        result.success(openPaymentApp(call.argument<String>("url")))
                     "tracking" -> {
                         tracking = call.argument<Boolean>("on") == true
                         if (!tracking) releaseIfIdle(app)
@@ -163,31 +160,6 @@ object CallBridge {
     }
 
     /** Swiped away during a call: once the call is over, shut Flutter down too. */
-    private fun openPaymentApp(url: String?): Boolean {
-        val screen = activity ?: return false
-        if (url == null) return false
-        return try {
-            val intent = if (url.startsWith("intent:")) {
-                Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
-            } else {
-                Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            }
-            if (intent.data?.scheme !in setOf("upi", "tez", "gpay", "phonepe", "paytmmp", "bhim", "credpay")) {
-                return false
-            }
-            intent.action = Intent.ACTION_VIEW
-            intent.addCategory(Intent.CATEGORY_BROWSABLE)
-            intent.component = null
-            intent.selector = null
-            intent.flags = 0
-            intent.replaceExtras(null as android.os.Bundle?)
-            screen.startActivity(intent)
-            true
-        } catch (e: Exception) {
-            false
-        }
-    }
-
     private fun releaseIfIdle(app: Context) {
         main.postDelayed({
             if (activity == null && !keepEngine) {

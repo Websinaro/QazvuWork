@@ -145,11 +145,17 @@ class ProfileService {
   static Future<Map<String, dynamic>> createPayment(String id) =>
       Backend.call('/orders/$id/payment', method: 'POST', body: const {});
 
-  static Future<Map<String, dynamic>> scanPayment(String token) =>
-      Backend.call('/payments/scan', method: 'POST', body: {'token': token});
-
   static Future<Map<String, dynamic>> payment(String id) =>
       Backend.call('/orders/$id/payment');
+
+  /// Throws unless [code] is the payment QR of this booking's unpaid bill.
+  static Future<Map<String, dynamic>> scanPayment(String id, String code) =>
+      Backend.call('/orders/$id/payment/scan',
+          method: 'POST', body: {'code': code});
+
+  /// Test servers only (no payment keys set).
+  static Future<void> simulatePaid(String id) async =>
+      Backend.call('/orders/$id/simulate-paid');
 
   static Future<Map<String, dynamic>> payoutAccount() =>
       Backend.call('/payout-account');
