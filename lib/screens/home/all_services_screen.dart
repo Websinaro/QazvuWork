@@ -6,10 +6,13 @@ import '../../components/auth_widgets.dart' show AuthBackButton;
 import '../../services/backend.dart';
 import 'home_ui.dart';
 import 'service_tile.dart';
+import 'service_workers_screen.dart';
 
 /// Every service the app offers ("See All" on the home page).
 class AllServicesScreen extends StatelessWidget {
-  const AllServicesScreen({super.key});
+  const AllServicesScreen({super.key, required this.onOpenTab});
+
+  final ValueChanged<int> onOpenTab;
 
   @override
   Widget build(BuildContext context) {
@@ -60,10 +63,7 @@ class AllServicesScreen extends StatelessWidget {
                     final s = all[i];
                     return ServiceTile(
                       service: s,
-                      onTap: () {
-                        if (!requireLogin(context)) return;
-                        showComingSoon(context, 'Booking ${s.name}');
-                      },
+                      onTap: () => openService(context, s, onOpenTab),
                     );
                   },
                 );

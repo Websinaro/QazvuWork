@@ -169,3 +169,8 @@ and send them when the callee's socket connects. See `mock_server/push.js`.
 Setup: put `google-services.json` in `android/app/` (the build works without it, with
 push off).
 
+
+## Notifications and history (real backend only)
+| GET /notifications (auth) | items: id, title, body, type, bookingId, read, at |
+| POST /notifications/read (auth) | marks all read |
+| GET /calls/history (auth) | items: id, bookingId, name, outgoing, status, seconds, at, canCall |

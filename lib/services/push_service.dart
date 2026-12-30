@@ -27,6 +27,8 @@ class PushService {
     AuthService.isLoggedIn.addListener(_onAuthChanged);
     FirebaseMessaging.instance.onTokenRefresh.listen(_register);
     FirebaseMessaging.onMessageOpenedApp.listen(_opened);
+    // While the app is open, keep the bell badge current.
+    FirebaseMessaging.onMessage.listen((_) => Backend.loadUser());
     if (AuthService.isLoggedIn.value) _onAuthChanged();
     final first = await FirebaseMessaging.instance.getInitialMessage();
     if (first != null) _opened(first);
@@ -72,13 +74,16 @@ class PushService {
     }
   }
 
+  /// Home tab that a notification of this type belongs to.
+  static int? tabFor(String type) => switch (type) {
+        'message' || 'call' => 1,
+        'booking' => 2,
+        'review' => 3,
+        _ => null,
+      };
+
   static void _opened(RemoteMessage message) {
-    final tab = switch (message.data['type']) {
-      'message' => 1,
-      'booking' => 2,
-      'review' => 3,
-      _ => null,
-    };
+    final tab = tabFor('${message.data['type']}');
     if (tab == null) return;
     if (!CallService.inCall) {
       CallService.navigatorKey.currentState?.popUntil((r) => r.isFirst);

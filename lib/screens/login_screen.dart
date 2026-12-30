@@ -3,6 +3,7 @@ import '../components/logo_slot.dart';
 import '../services/auth_service.dart';
 import '../theme/background_linear_gradient.dart';
 import 'signup_screen.dart';
+import 'profile/common/support_page.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -182,8 +183,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        // TODO: open forgot-password flow (ApiConfig.forgotPassword).
-                        onPressed: _loading ? null : () {},
+                        // Password reset email is not set up yet: send them to support.
+                        onPressed: _loading
+                            ? null
+                            : () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                    builder: (_) => const SupportPage())),
                         child: const Text(
                           'Forgot Password?',
                           style: TextStyle(

@@ -7,7 +7,8 @@ import '../../services/connect_service.dart';
 import '../profile/profile_ui.dart';
 import '../booking/booking_form_screen.dart';
 import '../booking_screen.dart';
-import 'home_ui.dart' show HomeColors, requireLogin, showComingSoon;
+import '../../services/saved_workers.dart';
+import 'home_ui.dart' show HomeColors, requireLogin;
 import 'worker_sections.dart';
 
 const _orange = Color(0xFFFF8A3D);
@@ -75,6 +76,9 @@ class _WorkerScreenState extends State<WorkerScreen> {
   @override
   void initState() {
     super.initState();
+    SavedWorkers.has(widget.worker.id).then((v) {
+      if (mounted) setState(() => _saved = v);
+    });
     _load();
   }
 
@@ -86,6 +90,15 @@ class _WorkerScreenState extends State<WorkerScreen> {
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
+  }
+
+  bool _saved = false;
+
+  Future<void> _toggleSaved() async {
+    final saved = await SavedWorkers.toggle(w.id, w.name, w.trade);
+    if (!mounted) return;
+    setState(() => _saved = saved);
+    toast(context, saved ? 'Worker saved' : 'Removed from saved');
   }
 
   void _openTab(int tab) {
@@ -141,9 +154,11 @@ class _WorkerScreenState extends State<WorkerScreen> {
                         _SquareButton(Icons.arrow_back_rounded, 'Back',
                             () => Navigator.of(context).pop()),
                         _SquareButton(
-                            Icons.bookmark_border_rounded,
-                            'Save worker',
-                            () => showComingSoon(context, 'Saved workers')),
+                            _saved
+                                ? Icons.bookmark_rounded
+                                : Icons.bookmark_border_rounded,
+                            _saved ? 'Remove from saved' : 'Save worker',
+                            _toggleSaved),
                       ],
                     ),
                   ),

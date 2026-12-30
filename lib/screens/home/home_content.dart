@@ -4,6 +4,8 @@ import '../../models/service_category.dart';
 import '../../models/worker.dart';
 import '../../services/auth_service.dart';
 import '../../services/notification_center.dart';
+import '../notifications_screen.dart';
+import 'service_workers_screen.dart';
 import '../../services/backend.dart';
 import '../../theme/background_linear_gradient.dart';
 import 'all_services_screen.dart';
@@ -80,13 +82,9 @@ class _HomeContentState extends State<HomeContent> {
 
   void _openAllServices() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const AllServicesScreen()),
+      MaterialPageRoute<void>(
+          builder: (_) => AllServicesScreen(onOpenTab: widget.onOpenTab)),
     );
-  }
-
-  void _book(String what) {
-    if (!requireLogin(context)) return;
-    showComingSoon(context, 'Booking $what');
   }
 
   void _openWorker(Worker w) {
@@ -109,12 +107,12 @@ class _HomeContentState extends State<HomeContent> {
             // Bottom space keeps content clear of the floating nav bar.
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 130),
             children: [
-              const _Header(),
+              _Header(onOpenTab: widget.onOpenTab),
               const SizedBox(height: 18),
               _SearchBar(onTap: _openSearch),
               const SizedBox(height: 20),
               if (_banner != null)
-                PromoBanner(data: _banner!, onBook: () => _book('a service')),
+                PromoBanner(data: _banner!, onBook: _openAllServices),
               const SizedBox(height: 26),
               SectionHeader(
                 title: 'Services',
@@ -129,7 +127,7 @@ class _HomeContentState extends State<HomeContent> {
               else
                 _ServicesGrid(
                   services: _services!.where((s) => s.featured).toList(),
-                  onService: (s) => _book(s.name),
+                  onService: (s) => openService(context, s, widget.onOpenTab),
                   onOthers: _openAllServices,
                 ),
               const SizedBox(height: 26),
@@ -156,7 +154,9 @@ class _HomeContentState extends State<HomeContent> {
 /// Greeting on the left, notification bell on the right. No avatar.
 /// Logged out: just a welcome question, no name.
 class _Header extends StatelessWidget {
-  const _Header();
+  const _Header({required this.onOpenTab});
+
+  final ValueChanged<int> onOpenTab;
 
   @override
   Widget build(BuildContext context) {
@@ -201,14 +201,16 @@ class _Header extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        const _BellButton(),
+        _BellButton(onOpenTab: onOpenTab),
       ],
     );
   }
 }
 
 class _BellButton extends StatelessWidget {
-  const _BellButton();
+  const _BellButton({required this.onOpenTab});
+
+  final ValueChanged<int> onOpenTab;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +226,7 @@ class _BellButton extends StatelessWidget {
               elevation: 0,
               child: InkWell(
                 borderRadius: BorderRadius.circular(18),
-                onTap: () => showComingSoon(context, 'Notifications'),
+                onTap: () => openNotifications(context, onOpenTab),
                 child: const SizedBox(
                   width: 52,
                   height: 52,

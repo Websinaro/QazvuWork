@@ -4,6 +4,7 @@ import 'package:my_chat_app/models/profile_models.dart';
 import 'package:my_chat_app/services/auth_service.dart';
 import 'package:my_chat_app/services/profile_service.dart';
 import '../profile_ui.dart';
+import 'history_pages.dart';
 
 /// Shared by customers and workers: change email / phone / password, log out.
 class SettingsPage extends StatelessWidget {
@@ -23,7 +24,30 @@ class SettingsPage extends StatelessWidget {
                 await onChanged();
               }
 
+              void open(Widget page) => Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => page));
+
               return Column(children: [
+                MenuTile(
+                  icon: Icons.bookmark_border_rounded,
+                  title: 'Saved workers',
+                  onTap: () => open(const SavedWorkersPage()),
+                ),
+                MenuTile(
+                  icon: Icons.history_rounded,
+                  title: 'Booking history',
+                  onTap: () => open(const BookingHistoryPage()),
+                ),
+                MenuTile(
+                  icon: Icons.forum_outlined,
+                  title: 'Message history',
+                  onTap: () => open(const MessageHistoryPage()),
+                ),
+                MenuTile(
+                  icon: Icons.call_outlined,
+                  title: 'Call history',
+                  onTap: () => open(const CallHistoryPage()),
+                ),
                 MenuTile(
                   icon: Icons.email_outlined,
                   title: 'Change email',

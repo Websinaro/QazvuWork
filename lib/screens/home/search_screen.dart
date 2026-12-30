@@ -8,6 +8,8 @@ import '../../theme/background_linear_gradient.dart';
 import '../../services/backend.dart';
 import 'home_ui.dart';
 import 'worker_screen.dart';
+import 'service_workers_screen.dart';
+import '../notifications_screen.dart';
 
 /// Searches workers, services and app settings.
 /// Tab indexes for [onOpenTab]: 0 Home, 1 Connect, 2 Booking, 3 Profile.
@@ -60,7 +62,7 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   List<_Hit> _serviceHits(BuildContext context) {
-    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     return [
       for (final s in Backend.cachedServices)
         if (_matches(s.name) || _matches(s.keywords))
@@ -69,13 +71,9 @@ class _SearchScreenState extends State<SearchScreen> {
             subtitle: 'Service',
             icon: s.icon,
             color: s.color,
-            onTap: () => _go(() {
-              messenger
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(content: Text('Booking ${s.name} is coming soon')),
-                );
-            }),
+            onTap: () => navigator.pushReplacement(MaterialPageRoute<void>(
+                builder: (_) =>
+                    ServiceWorkersScreen(s, onOpenTab: widget.onOpenTab))),
           ),
     ];
   }
@@ -103,7 +101,6 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   List<_Hit> _settingHits(BuildContext context) {
-    final messenger = ScaffoldMessenger.of(context);
     final all = <(_Hit, String)>[
       (
         _Hit(
@@ -141,12 +138,13 @@ class _SearchScreenState extends State<SearchScreen> {
           subtitle: 'Offers and reminders',
           icon: Icons.notifications_rounded,
           color: const Color(0xFFF5A300),
-          onTap: () => _go(() {
-            messenger
-              ..hideCurrentSnackBar()
-              ..showSnackBar(const SnackBar(
-                  content: Text('Notifications is coming soon')));
-          }),
+          onTap: () {
+            final navigator = Navigator.of(context);
+            if (!requireLogin(context)) return;
+            navigator.pushReplacement(MaterialPageRoute<void>(
+                builder: (_) =>
+                    NotificationsScreen(onOpenTab: widget.onOpenTab)));
+          },
         ),
         'alerts reminders',
       ),
