@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../components/auth_widgets.dart';
 import '../services/backend.dart';
 import '../services/push_service.dart';
 import 'home/home_ui.dart';
